@@ -1594,7 +1594,11 @@ not here.
          :Default: all defaults applied
 
          Parameters of the three-axis composite score — coupling centrality,
-         thematic representativeness, and citation relevance.
+         thematic representativeness, and citation relevance. Each axis is a
+         percentile within the paper's topic. Centrality is measured on the
+         whole bibliographic-coupling network; representativeness is the
+         c-TF-IDF similarity to the topic, the one that ranks the
+         representative documents of the Topics section.
 
          ``composite.aggregate``
             :Type: ``str``

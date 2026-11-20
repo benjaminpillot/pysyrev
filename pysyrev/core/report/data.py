@@ -306,6 +306,7 @@ def build_report_data(run_dir: str,
         bertopic_results, topic_info, topic_labels, sec.paper_selection, export_to, n,
         coupling_result=_coupling_result,
         cocitation_result=_cocitation_result,
+        ranking=_ranking,
     )
     if section is not None:
         _add("paper_selection", section)

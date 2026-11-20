@@ -17,32 +17,41 @@ from pysyrev.core.report.sections.common import _topic_label, _wo_outliers
 
 def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                       weights=None, relevance_mode="blend",
-                      drop_current_year=True, current_year=None):
-    """Three-axis ranking of papers within their Leiden coupling community,
-    keyed by document id.
+                      drop_current_year=True, current_year=None, ranking=None):
+    """Three-axis ranking of papers within their BERTopic topic, keyed by
+    document id.
 
     Returns ``{doc_id: {score, centrality, relevance, representativeness,
-    relevance_dropped}}`` (each axis a within-community percentile). Faithful to
-    the network-first paradigm: papers are ranked inside their bibliographic-
-    coupling community (``coupling_result.labels``), not inside the global
-    BERTopic topic. Combines coupling centrality (PageRank + weighted degree on
-    the coupling matrix), citation relevance (per-year + raw) and thematic
-    representativeness (typicality to the *community*'s text centroid). The
-    ``aggregate``, ``weights``, ``relevance_mode``, ``drop_current_year`` and
-    ``current_year`` knobs are forwarded to
-    :func:`pysyrev.core.paper_ranking.top_papers_3axis`. Empty dict when a
-    prerequisite is missing.
+    relevance_dropped}}``, each axis a percentile within the paper's topic, the
+    group papers are then selected from. Centrality (PageRank + weighted degree)
+    is measured on the whole coupling network, relevance on citations (per year
+    and raw), and representativeness is the typicality to the topic: the
+    c-TF-IDF similarity of *ranking* (:func:`rank_topic_documents`), or a
+    TF-IDF cosine to the topic's centroid without it. Only the papers of the
+    coupling network are scored. The ``aggregate``, ``weights``,
+    ``relevance_mode``, ``drop_current_year`` and ``current_year`` knobs are
+    forwarded to :func:`pysyrev.core.paper_ranking.top_papers_3axis`. Empty
+    dict when a prerequisite is missing.
     """
     if coupling_result is None or coupling_result.n_nodes < 2:
         return {}
     if bertopic_results is None:
         return {}
     id_col = next((c for c in ["id", "ID"] if c in bertopic_results.columns), None)
-    if id_col is None:
+    if id_col is None or "Topic" not in bertopic_results.columns:
         return {}
 
     by_id = bertopic_results.drop_duplicates(id_col).set_index(id_col)
     text_col = "Document" if "Document" in by_id.columns else "title"
+
+    # Topic typicality per document id, from the c-TF-IDF ranking of section 1.
+    typical = None
+    if ranking:
+        typical = {}
+        ids = bertopic_results[id_col].to_numpy()
+        for positions, sims in ranking.values():
+            for pos, sim in zip(positions, sims):
+                typical.setdefault(ids[int(pos)], float(sim))
 
     def _num(v, default=0.0):
         try:
@@ -51,9 +60,8 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
             return default
 
     node_ids = coupling_result.node_ids
-    comm = np.asarray(coupling_result.labels)   # Leiden community per node (-1 = tail)
-    records, labels = [], []
-    for i, nid in enumerate(node_ids):
+    records, labels, typicality = [], [], []
+    for nid in node_ids:
         if nid in by_id.index:
             row = by_id.loc[nid]
             year = row.get("year")
@@ -62,15 +70,19 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                 "cited_by_count": _num(row.get("cited_by")),
                 "_text": str(row.get(text_col) or ""),
             })
+            labels.append(int(_num(row.get("Topic"), -1)))  # -1: outlier, not ranked
         else:
             records.append({"publication_year": None, "cited_by_count": 0.0, "_text": ""})
-        labels.append(int(comm[i]))
+            labels.append(-1)
+        if typical is not None:
+            typicality.append(typical.get(nid, 0.0))
 
     from pysyrev.core.paper_ranking import top_papers_3axis
     top = top_papers_3axis(records, labels, coupling_result.W, n=len(records),
                            weights=(tuple(weights) if weights else None),
                            current_year=current_year, relevance_mode=relevance_mode,
                            drop_current_year=drop_current_year, aggregate=aggregate,
+                           typicality=(typicality if typical is not None else None),
                            text_of=lambda r: r.get("_text", ""))
     detail = {}
     for rows in top.values():
@@ -227,8 +239,13 @@ def _allocate_reading_budget(sizes, budget, min_per_topic, max_per_topic=None,
 
 def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
                                    sel_cfg, export_to, section_n,
-                                   coupling_result=None, cocitation_result=None):
-    """Section — paper reading list (synthetic table + annex export)."""
+                                   coupling_result=None, cocitation_result=None,
+                                   ranking=None):
+    """Section — paper reading list (synthetic table + annex export).
+
+    *ranking* is :func:`rank_topic_documents`' output, the typicality axis of
+    the three-axis score.
+    """
     REQUIRED = {"year", "cited_by", "document_type", "title", "doi", "Topic"}
     if not REQUIRED.issubset(bertopic_results.columns):
         return None
@@ -261,6 +278,7 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
             relevance_mode=comp.relevance_mode,
             drop_current_year=comp.drop_current_year,
             current_year=comp.current_year,
+            ranking=ranking,
         )
         _degree_map = {nid: d["score"] for nid, d in _composite_detail.items()}
         selection_label = "Most relevant (3-axis)"

@@ -151,20 +151,20 @@ def paper_selection_guide(cfg, composite_used: bool) -> dict:
                    "typicality, relevance)." if comp.weights else "")
         ranking = (
             "Papers are ranked by a <b>three-axis score</b>, each axis a "
-            "percentile (0–1) within the paper's bibliographic-coupling "
-            "community, so papers are compared with their own sub-literature:",
-            "<br/>• <b>Centrality (Cent.)</b> — the paper's position in the coupling "
-            "network: mean of the percentiles of its PageRank and of its "
-            "weighted degree. High = it shares many references with the rest "
-            "of its community.",
+            "percentile (0–1) within the paper's topic, so a paper is compared "
+            "with the papers it competes with for the topic's reading slots:",
+            "<br/>• <b>Centrality (Cent.)</b> — the paper's position in the whole "
+            "bibliographic-coupling network: mean of the percentiles of its "
+            "PageRank and of its weighted degree. High = it shares many "
+            "references with the rest of the corpus.",
             f"<br/>• <b>Relevance (Rel.)</b> — citation impact: {relevance}, counted "
             "over complete years only, so a recent paper is not penalised for "
             "the year still running. Papers of the current year have no "
             "complete year: their relevance is n.d. and they are scored on the "
             "two other axes.",
             "<br/>• <b>Typicality (Typ.)</b> — how prototypical the paper's wording is "
-            "of its community: the cosine similarity between its TF-IDF vector "
-            "and the community's mean vector.",
+            "of its topic: the same c-TF-IDF similarity that ranks the "
+            "representative documents of section 1.",
             f"<br/>The <b>Score</b> combines the three axes by {aggregate}.{weights} "
             "A paper outside the coupling network (no reference shared with the "
             "corpus) has no score and comes last.",

@@ -1377,8 +1377,9 @@ class TestCommunityTopicMapping:
         assert all("Topic -1" not in str(x) for x in fig.data[0].x)
 
 
-class TestCompositeByCommunity:
-    """The composite is grounded in Leiden communities, with a per-community list."""
+class TestCompositeByTopic:
+    """The composite ranks papers within their topic: centrality from the
+    coupling network, typicality from the topic's c-TF-IDF."""
 
     def _inputs(self):
         from pysyrev.core.networks.common import NetworkResult
@@ -1399,15 +1400,32 @@ class TestCompositeByCommunity:
                              terms={0: ["solar", "photovoltaic"], 1: ["wind", "turbine"]})
         return bt, coup
 
-    def test_composite_scores_ignore_topic_use_community(self):
+    def test_percentiles_are_taken_within_the_topic(self):
         from pysyrev.core.report.sections.papers import _composite_scores
         bt, coup = self._inputs()
+        det = _composite_scores(coup, bt, relevance_mode="cpy", current_year=2022)
+        # Topic 0 = W0, W2, W4 (one per community): the topic, not the
+        # community, is the reference group of each percentile.
+        rel = {k: det[k]["relevance"] for k in ("W0", "W2", "W4")}
+        assert sorted(rel.values()) == [0.0, 0.5, 1.0]
+
+    def test_typicality_comes_from_the_topic_ranking(self):
+        from pysyrev.core.report.sections.papers import _composite_scores
+        bt, coup = self._inputs()
+        ranking = {0: (np.array([4, 2, 0]), np.array([0.9, 0.5, 0.1])),
+                   1: (np.array([1, 3, 5]), np.array([0.8, 0.4, 0.2]))}
+        det = _composite_scores(coup, bt, ranking=ranking)
+        assert det["W4"]["representativeness"] == 1.0
+        assert det["W0"]["representativeness"] == 0.0
+        assert det["W1"]["representativeness"] == 1.0
+
+    def test_outliers_and_missing_topics_are_not_scored(self):
+        from pysyrev.core.report.sections.papers import _composite_scores
+        bt, coup = self._inputs()
+        bt.loc[0, "Topic"] = -1
         det = _composite_scores(coup, bt)
-        assert det                                          # scored
-        # No "Topic" column at all → still scored (grouping is the Leiden community).
-        det2 = _composite_scores(coup, bt.drop(columns=["Topic"]))
-        assert set(det) == set(det2)
-        assert all(abs(det[k]["score"] - det2[k]["score"]) < 1e-9 for k in det)
+        assert "W0" not in det and "W1" in det
+        assert _composite_scores(coup, bt.drop(columns=["Topic"])) == {}
 
 
 
