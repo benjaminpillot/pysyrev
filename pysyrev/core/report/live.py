@@ -9,7 +9,8 @@ page; nothing is written to disk. The panel also shows the changed settings as
 the YAML to paste back under ``topic_report.sections``.
 
 Only settings that are cheap to apply are exposed here — the ones that redraw a
-table or a figure without recomputing a network. :data:`CONTROLS` is the list.
+table or a figure, or rescore the reading list, without recomputing a network.
+:data:`CONTROLS` is the list.
 
 The server is the standard library's, bound to localhost: a single-user tool,
 not a deployment.
@@ -36,10 +37,14 @@ from pysyrev.core.report.html import HTMLReportEngine, _script_json
 # section key (its name under topic_report.sections) -> groups of controls.
 # A control addresses one config field by its dotted path below the section,
 # and says how to edit it:
-#   int / float : a number, within [min, max]
+#   int / float : a number, within [min, max]; with `optional`, a blank field
+#                 is None (the config's "unset")
+#   bool        : true or false
 #   select      : one of `options`
 #   multi       : any of `options`, kept in that order
 #   range       : a [low, high] pair of numbers
+#   weights     : `size` numbers, each within [min, max], not all zero; with
+#                 `optional`, all blank is None
 
 def _edge_controls(panel: str) -> List[dict]:
     return [
@@ -90,15 +95,66 @@ CONTROLS: Dict[str, List[dict]] = {
     "bib_network": [
         {"title": "Bibliographic coupling", "controls": _edge_controls("coupling")},
         {"title": "Co-citation", "controls": _edge_controls("cocitation")},
-        {"title": "Citation historiograph", "controls": [
+        {"title": "Direct citation", "controls": [
             {"path": "citation.top_n", "kind": "int", "min": 1, "max": 2000,
              "hint": "most locally cited documents drawn"},
             {"path": "citation.n_labels", "kind": "int", "min": 0, "max": 2000,
              "hint": "of which named"},
+            {"path": "citation.main_path", "kind": "bool",
+             "hint": "main path panel"},
+            {"path": "citation.key_routes", "kind": "int", "min": 0, "max": 100,
+             "hint": "key routes added to the global main path"},
         ]},
         {"title": "Connectivity", "controls": [
             {"path": "connectivity.min_support", "kind": "int", "min": 1, "max": 100000,
              "hint": "observations needed to report an internal ratio"},
+        ]},
+    ],
+    "paper_selection": [
+        {"title": "Reading budget", "controls": [
+            {"path": "min_year", "kind": "int", "min": 1000, "max": 3000,
+             "hint": "oldest publication year eligible"},
+            {"path": "budget", "kind": "int", "min": 1, "max": 100000, "optional": True,
+             "hint": "papers to read in all; blank = a share of each topic"},
+            {"path": "allocation", "kind": "select", "options": ["sqrt", "linear"],
+             "hint": "how the budget follows the topics' sizes"},
+            {"path": "min_per_topic", "kind": "int", "min": 0, "max": 10000,
+             "hint": "floor per topic, kept past the budget"},
+            {"path": "max_per_topic", "kind": "int", "min": 1, "max": 100000,
+             "optional": True, "hint": "ceiling per topic; blank = none"},
+            {"path": "proportion_per_topic", "kind": "float", "min": 0.001, "max": 1,
+             "step": 0.01, "hint": "share of each topic — only without a budget"},
+        ]},
+        {"title": "Ranking", "controls": [
+            {"path": "selection_by", "kind": "select",
+             "options": ["citations", "random", "coupling", "co_citation", "composite"],
+             "hint": "how papers are ranked within a topic"},
+        ]},
+        {"title": "Three-axis score", "controls": [
+            {"path": "composite.local_weight", "kind": "float", "min": 0, "max": 1,
+             "step": 0.05, "hint": "share of relevance from local citations"},
+            {"path": "composite.relevance_mode", "kind": "select",
+             "options": ["blend", "cpy"], "hint": "citations per year, with or without raw"},
+            {"path": "composite.aggregate", "kind": "select",
+             "options": ["mean", "gmean", "chebyshev"], "hint": "how the axes combine"},
+            {"path": "composite.weights", "kind": "weights", "size": 3, "min": 0,
+             "max": 100, "step": 0.1, "optional": True,
+             "hint": "centrality, typicality, relevance; blank = equal"},
+            {"path": "composite.drop_current_year", "kind": "bool",
+             "hint": "leave the running year out of citations per year"},
+            {"path": "composite.split_current_year", "kind": "bool",
+             "hint": "current-year papers in their own table"},
+        ]},
+        {"title": "Reviews", "controls": [
+            {"path": "review.enabled", "kind": "bool", "hint": "add the reviews"},
+            {"path": "review.detect", "kind": "select",
+             "options": ["type", "title", "type_or_title"], "hint": "how a review is recognised"},
+            {"path": "review.max_reviews_per_topic", "kind": "int", "min": 1, "max": 1000,
+             "hint": "reviews kept per topic"},
+            {"path": "review.recent_years", "kind": "int", "min": 0, "max": 100,
+             "hint": "recent reviews kept whatever their citations"},
+            {"path": "review.max_recent_reviews", "kind": "int", "min": 1, "max": 1000,
+             "hint": "cap on those recent reviews"},
         ]},
     ],
 }
@@ -136,10 +192,16 @@ def _number(value: Any, control: dict, integer: bool) -> Any:
 def _coerce(value: Any, control: dict) -> Any:
     """*value*, as received from the page, checked against its control."""
     kind, path = control["kind"], control["path"]
+    if value is None and control.get("optional"):
+        return None
     if kind == "int":
         return _number(value, control, integer=True)
     if kind == "float":
         return _number(value, control, integer=False)
+    if kind == "bool":
+        if not isinstance(value, bool):
+            raise ValueError(f"{path}: expected true or false, got {value!r}")
+        return value
     if kind == "select":
         if value not in control["options"]:
             raise ValueError(f"{path}: expected one of {control['options']}, got {value!r}")
@@ -155,6 +217,13 @@ def _coerce(value: Any, control: dict) -> Any:
         if not low < high:
             raise ValueError(f"{path}: min must be below max")
         return [low, high]
+    if kind == "weights":
+        if not isinstance(value, list) or len(value) != control["size"]:
+            raise ValueError(f"{path}: expected {control['size']} numbers")
+        out = [_number(v, control, integer=False) for v in value]
+        if not any(out):
+            raise ValueError(f"{path}: the weights cannot all be zero")
+        return out
     raise ValueError(f"{path}: unknown control kind {kind!r}")
 
 
@@ -331,7 +400,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass        # the browser left (a reload mid-page): nobody to answer
 
     def _json(self, status: int, payload: dict) -> None:
         self._send(status, json.dumps(payload).encode("utf-8"), "application/json")
@@ -406,6 +478,7 @@ _LIVE_CSS = """
 }
 .settings .pair { display: flex; gap: 6px; }
 .settings .checks label { display: inline-block; margin-right: 10px; font-weight: 400; }
+.settings .switch { font-weight: 400; cursor: pointer; }
 .settings button {
   font: inherit; font-size: 12px; padding: 3px 9px; cursor: pointer;
   border: 1px solid var(--grid); border-radius: 4px; background: #fff;
@@ -447,12 +520,37 @@ _LIVE_JS = """
     return i;
   }
 
+  // A number field; blank reads as null when the control is optional, as NaN
+  // (not ready yet) otherwise.
+  function readNumber(c, input) {
+    if (input.value === '' && c.optional) { return null; }
+    return parseFloat(input.value);
+  }
+
   // One control: its element, how to read it, how to set it.
   function build(c, onChange) {
     var box = el('div', 'control'), read, write;
-    box.appendChild(el(c.kind === 'multi' || c.kind === 'range' ? 'div' : 'label',
-                       c.kind === 'multi' || c.kind === 'range' ? 'name' : '', c.path));
-    if (c.kind === 'select') {
+    var grouped = c.kind === 'multi' || c.kind === 'range' || c.kind === 'weights' ||
+                  c.kind === 'bool';
+    box.appendChild(el(grouped ? 'div' : 'label', grouped ? 'name' : '', c.path));
+    if (c.kind === 'bool') {
+      var l = el('label', 'switch'), cb = el('input');
+      cb.type = 'checkbox';
+      l.appendChild(cb); l.appendChild(document.createTextNode(' on'));
+      box.appendChild(l);
+      read = function () { return cb.checked; };
+      write = function (v) { cb.checked = !!v; };
+    } else if (c.kind === 'weights') {
+      var row = el('div', 'pair'), ws = [];
+      for (var k = 0; k < c.size; k++) { ws.push(numberInput(c, '')); row.appendChild(ws[k]); }
+      box.appendChild(row);
+      read = function () {
+        var blank = ws.every(function (i) { return i.value === ''; });
+        if (blank && c.optional) { return null; }
+        return ws.map(function (i) { return parseFloat(i.value); });
+      };
+      write = function (v) { ws.forEach(function (i, k) { i.value = v === null ? '' : v[k]; }); };
+    } else if (c.kind === 'select') {
       var s = el('select');
       c.options.forEach(function (o) { var op = el('option', '', o); op.value = o; s.appendChild(op); });
       box.appendChild(s);
@@ -478,16 +576,19 @@ _LIVE_JS = """
       write = function (v) { lo.value = v[0]; hi.value = v[1]; };
     } else {
       var n = numberInput(c, 0);
+      if (c.optional) { n.placeholder = 'unset'; }
       box.appendChild(n);
-      read = function () { return parseFloat(n.value); };
-      write = function (v) { n.value = v; };
+      read = function () { return readNumber(c, n); };
+      write = function (v) { n.value = v === null ? '' : v; };
     }
     if (c.hint) { box.appendChild(el('div', 'hint', c.hint)); }
     function mark() {
       box.classList.toggle('changed', JSON.stringify(read()) !== JSON.stringify(c['default']));
     }
     write(c.value); mark();
-    box.addEventListener('input', function () { mark(); onChange(); });
+    // A checkbox reports 'change'; text fields 'input' (sent once they settle).
+    box.addEventListener(c.kind === 'bool' ? 'change' : 'input',
+                         function () { mark(); onChange(); });
     return {box: box, read: function () { return [c.path, read()]; },
             reset: function () { write(c['default']); mark(); }};
   }

@@ -308,19 +308,24 @@ def build_report_data(run_dir: str,
         _add("topic_similarity", section)
         n += 1
 
-    # 6. Paper selection
-    section = _optional_section(
-        "paper selection", _build_paper_selection_section,
-        bertopic_results, topic_info, topic_labels, sec.paper_selection, export_to, n,
-        coupling_result=_coupling_result,
-        cocitation_result=_cocitation_result,
-        ranking=_ranking,
-        local_citations=(dict(zip(_citation_result.node_ids,
-                                  _citation_result.local_citations.tolist()))
-                         if _citation_result is not None else None),
-    )
+    # 6. Paper selection. Everything it ranks on is computed above, so a rebuild
+    # only rescores; it writes no annex (export_to=None), like every live rebuild.
+    _local_citations = (dict(zip(_citation_result.node_ids,
+                                 _citation_result.local_citations.tolist()))
+                        if _citation_result is not None else None)
+
+    def _papers(cfg, export_to=None, n=n):
+        return _build_paper_selection_section(
+            bertopic_results, topic_info, topic_labels, cfg, export_to, n,
+            coupling_result=_coupling_result,
+            cocitation_result=_cocitation_result,
+            ranking=_ranking,
+            local_citations=_local_citations)
+
+    section = _optional_section("paper selection", _papers, sec.paper_selection,
+                                export_to)
     if section is not None:
-        _add("paper_selection", section)
+        _add("paper_selection", section, _papers)
         n += 1
 
     # 7. Technical appendix

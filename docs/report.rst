@@ -103,7 +103,9 @@ the settings of the section on screen:
   the rest of the report is untouched;
 - a value the config would refuse (an unknown option, an out-of-range number)
   is refused in the panel too, with the config's own error message;
-- **Reset** returns the section to the values of the config file.
+- **Reset** returns the section to the values of the config file;
+- an on/off setting is a checkbox; a setting the config may leave unset (a
+  reading budget, a ceiling, the axis weights) is unset by blanking its field.
 
 Nothing is written to disk — neither a report nor the config. To keep a
 setting, copy the YAML snippet the panel shows and paste it into your config:
@@ -124,7 +126,7 @@ Settings available in the panel
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Only settings that are cheap to apply are exposed: those that redraw a table
-or a figure without recomputing a network. They are documented, with their
+or a figure, or rescore the reading list, without recomputing a network. They are documented, with their
 defaults, in the :doc:`configuration reference <configuration>`.
 
 .. list-table::
@@ -183,13 +185,36 @@ defaults, in the :doc:`configuration reference <configuration>`.
      - ``citation.top_n``, ``citation.n_labels``
      - Documents drawn in the citation historiograph, and how many are named
    * -
+     - ``citation.main_path``, ``citation.key_routes``
+     - Main path panel on/off; key routes added to the global main path
+   * -
      - ``connectivity.min_support``
      - Observations needed before an internal ratio is reported
+   * - ``paper_selection``
+     - ``min_year``, ``budget``, ``allocation``, ``min_per_topic``,
+       ``max_per_topic``, ``proportion_per_topic``
+     - How many papers are read, and how they are shared among the topics
+   * -
+     - ``selection_by``
+     - How papers are ranked within a topic
+   * -
+     - ``composite.local_weight``, ``composite.relevance_mode``,
+       ``composite.aggregate``, ``composite.weights``
+     - The three-axis score: local citations in the relevance, how the axes
+       are read, combined and weighted
+   * -
+     - ``composite.drop_current_year``, ``composite.split_current_year``
+     - The running year in citations per year; current-year papers apart
+   * -
+     - ``review.enabled``, ``review.detect``, ``review.max_reviews_per_topic``,
+       ``review.recent_years``, ``review.max_recent_reviews``
+     - The reviews added beside the ranking
 
 Settings that change *what is computed* — the Leiden resolution sweep, the
-minimum community size, the nodes kept in a collaboration network, the
-paper-selection rules — are not in the panel: change them in the config and
-run the ``topic-report`` stage again.
+minimum community size, the nodes kept in a collaboration network — are not in
+the panel: change them in the config and run the ``topic-report`` stage again.
+A reading list rescored in the panel is not exported either: the CSV annex is
+written by the ``topic-report`` stage only.
 
 .. note::
 

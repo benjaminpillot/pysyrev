@@ -15,7 +15,8 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from pysyrev.core.config import ActorsSectionConfig, BibNetworkSectionConfig
+from pysyrev.core.config import (ActorsSectionConfig, BibNetworkSectionConfig,
+                                  PaperSelectionConfig)
 from pysyrev.core.report import live as live_mod
 from pysyrev.core.report.live import CONTROLS, LiveReport, _apply
 
@@ -46,7 +47,8 @@ def live():
 
 class TestControls:
     @pytest.mark.parametrize("key, cls", [("actors", ActorsSectionConfig),
-                                          ("bib_network", BibNetworkSectionConfig)])
+                                          ("bib_network", BibNetworkSectionConfig),
+                                          ("paper_selection", PaperSelectionConfig)])
     def test_every_control_addresses_a_real_field_with_a_valid_default(self, key, cls):
         cfg = cls()
         values = {c["path"]: live_mod._get(cfg, c["path"])
@@ -77,6 +79,44 @@ class TestApply:
     def test_refuses(self, values, message):
         with pytest.raises(ValueError, match=message):
             _apply(ActorsSectionConfig(), "actors", values)
+
+    def test_booleans(self):
+        out = _apply(BibNetworkSectionConfig(), "bib_network", {"citation.main_path": False})
+        assert out.citation.main_path is False
+        with pytest.raises(ValueError, match="true or false"):
+            _apply(BibNetworkSectionConfig(), "bib_network", {"citation.main_path": 0})
+
+    def test_optional_numbers_take_none(self):
+        cfg = PaperSelectionConfig(budget=40, max_per_topic=10)
+        out = _apply(cfg, "paper_selection", {"budget": None, "max_per_topic": None})
+        assert out.budget is None and out.max_per_topic is None
+        # A non-optional number does not.
+        with pytest.raises(ValueError, match="expected a number"):
+            _apply(cfg, "paper_selection", {"min_year": None})
+
+    @pytest.mark.parametrize("weights, message", [
+        ([1, 1], "expected 3 numbers"),
+        ([0, 0, 0], "cannot all be zero"),
+        ([1, -1, 1], "outside"),
+        ([1, "a", 1], "expected a number"),
+    ])
+    def test_weights(self, weights, message):
+        with pytest.raises(ValueError, match=message):
+            _apply(PaperSelectionConfig(), "paper_selection", {"composite.weights": weights})
+
+    def test_weights_set_and_unset(self):
+        out = _apply(PaperSelectionConfig(), "paper_selection",
+                     {"composite.weights": [1, 2, 3]})
+        assert out.composite.weights == [1.0, 2.0, 3.0]
+        out = _apply(out, "paper_selection", {"composite.weights": None})
+        assert out.composite.weights is None
+
+    def test_the_config_still_has_the_last_word(self):
+        # Each value passes its control, but max_per_topic < min_per_topic
+        # is refused by PaperSelectionConfig itself.
+        with pytest.raises(ValueError, match="max_per_topic"):
+            _apply(PaperSelectionConfig(), "paper_selection",
+                   {"min_per_topic": 5, "max_per_topic": 2})
 
     def test_levels_keep_the_canonical_order(self):
         out = _apply(ActorsSectionConfig(), "actors", {"levels": ["author", "country"]})
@@ -166,7 +206,7 @@ class TestServer:
         status, out = self._post(url + "/api/section/actors", {"top_n": 7})
         assert status == 500 and "rebuild failed" in out["error"]
         with urllib.request.urlopen(url + "/") as r:
-            assert r.status == 200
+            assert r.status == 200 and r.read()
 
 
 class TestActorsRebuild:
@@ -199,3 +239,26 @@ class TestActorsRebuild:
         cfg.network.min_papers = 1               # a setting the network depends on
         _build_actors_section(df, cfg, None, 1, network_cache=cache)
         assert built == ["country", "country"]
+
+
+def test_a_client_hanging_up_mid_page_is_not_an_error(live, capsys):
+    """A browser reloading while the page is sent must not print a traceback."""
+    import socket
+
+    server = live.make_server(port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        for _ in range(5):
+            sock = socket.create_connection(server.server_address)
+            sock.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            sock.recv(64)                         # the response has started...
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                            b"\x01\x00\x00\x00\x00\x00\x00\x00")
+            sock.close()                          # ...and the client resets
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/") as r:
+            assert r.status == 200 and r.read()
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert "Traceback" not in capsys.readouterr().err
