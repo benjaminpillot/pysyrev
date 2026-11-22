@@ -48,6 +48,7 @@ def matrix_heatmap(z: np.ndarray,
                    colorscale: str = _COLORSCALE,
                    zmin: Optional[float] = 0.0,
                    zmax: Optional[float] = None,
+                   colorbar_ticks: Optional[Tuple[Sequence[float], Sequence[str]]] = None,
                    cell: Tuple[int, int] = _SQUARE_CELL,
                    pad: Tuple[int, int] = _SQUARE_PAD,
                    minimum: Tuple[int, int] = _SQUARE_MINIMUM):
@@ -81,6 +82,9 @@ def matrix_heatmap(z: np.ndarray,
         Colour-scale bounds. ``zmax=None`` lets the data set the upper bound, so
         contrast covers the range the matrix actually occupies rather than a
         theoretical maximum.
+    colorbar_ticks : (values, labels), optional
+        Where the colour bar is graduated and what it reads there — for a
+        scale on a transform of the quantity (a log, say), the quantity itself.
     cell, pad, minimum : (int, int)
         Size rule, as ``(width, height)`` pairs: the figure is
         ``max(minimum, cell * n + pad)`` on each axis, with *n* the number of
@@ -102,10 +106,13 @@ def matrix_heatmap(z: np.ndarray,
         text = [["" if not np.isfinite(v) else text_format(v) for v in row]
                 for row in annotate]
 
+    colorbar = dict(title=colorbar_title, thickness=_COLORBAR_WIDTH)
+    if colorbar_ticks is not None:
+        colorbar.update(tickvals=list(colorbar_ticks[0]),
+                        ticktext=list(colorbar_ticks[1]))
     heatmap_kwargs = dict(
         z=z, x=list(x_labels), y=list(y_labels),
-        colorscale=colorscale, zmin=zmin, zmax=zmax,
-        colorbar=dict(title=colorbar_title, thickness=_COLORBAR_WIDTH),
+        colorscale=colorscale, zmin=zmin, zmax=zmax, colorbar=colorbar,
     )
     if text is not None:
         heatmap_kwargs.update(text=text, texttemplate="%{text}",
@@ -134,6 +141,26 @@ def _ratio_text(v: float) -> str:
     return f"{v:.0f}" if v >= 10 else f"{v:.2g}"
 
 
+def _ratio_ticks(lo: float, hi: float):
+    """Colour-bar graduation for a log10 scale running from *lo* to *hi*:
+    ratios on the 1-2-5 sequence (decades alone when those are too many),
+    placed at their log10 and labelled as ratios — ``0.1×``, ``1×``, ``20×``.
+    """
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return None
+    eps = 1e-9
+    decades = range(int(np.floor(lo)) - 1, int(np.ceil(hi)) + 1)
+    pick = [m * 10.0 ** d for d in decades for m in (1, 2, 5)]
+    pick = [v for v in pick if lo - eps <= np.log10(v) <= hi + eps]
+    if len(pick) > 7:
+        pick = [v for v in pick if np.isclose(v, 10.0 ** np.round(np.log10(v)))]
+    if not pick:                       # a range narrower than one 1-2-5 step
+        pick = [10.0 ** lo, 10.0 ** hi] if hi > lo + eps else [10.0 ** lo]
+    return ([float(np.log10(v)) for v in pick],
+            [f"{v:.2g}×" if v < 1 or not float(v).is_integer() else f"{v:.0f}×"
+             for v in pick])
+
+
 def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
                              baseline: Optional[float] = None,
                              title: Optional[str] = None,
@@ -151,7 +178,7 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
     :func:`~pysyrev.core.networks.connectivity.inter_cluster_enrichment`), which
     spans orders of magnitude around a baseline of 1: colour then runs on
     ``log10(M)`` so a modest block stays distinguishable beside an extreme one,
-    while the cells and the hover keep showing the ratio itself.
+    while the cells, the hover and the colour bar keep showing the ratio itself.
 
     With ``directed=True`` the matrix is not symmetric: rows act on columns
     (rows cite, columns are cited), which the axis titles and the hover say.
@@ -180,6 +207,8 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
         # data (a value the caller withheld) and must stay a gap.
         z = np.where(M > 0, np.log10(np.where(M > 0, M, 1.0)), floor)
         z = np.where(np.isnan(M), np.nan, z)
+    ticks = (_ratio_ticks(floor, float(np.nanmax(z)))
+             if floor is not None else None)
     return matrix_heatmap(
         z, labels, labels,
         text_format=_ratio_text,
@@ -187,6 +216,7 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
         hovertemplate=f"%{{y}} {arrow} %{{x}}: %{{text}}× expected<extra></extra>",
         colorbar_title=colorbar_title,
         zmin=floor,
+        colorbar_ticks=ticks,
         title=heading, **axes,
     )
 

@@ -142,6 +142,30 @@ class TestPanels:
         assert np.isfinite(np.asarray(_trace(fig).z, dtype=float)).all()
         assert _trace(fig).text == (["0", "0"], ["0", "0"])
 
+    def test_connectivity_ratio_colour_bar_reads_as_ratios(self):
+        # the colour runs on log10, but the bar must be graduated in ratios,
+        # each label placed at its own log10
+        M = np.array([[3.1, 0.32], [0.027, 1.6]])
+        bar = _trace(plot_connectivity_matrix(M, ["C0", "C1"], ratio=True)).colorbar
+        assert list(bar.ticktext) == ["0.05×", "0.1×", "0.2×", "0.5×", "1×", "2×"]
+        assert np.allclose(bar.tickvals, np.log10([0.05, 0.1, 0.2, 0.5, 1, 2]))
+
+    def test_a_plain_connectivity_matrix_keeps_its_own_colour_bar(self):
+        bar = _trace(plot_connectivity_matrix(np.eye(2), ["a", "b"])).colorbar
+        assert bar.tickvals is None and bar.ticktext is None
+
+    @pytest.mark.parametrize("lo, hi, labels", [
+        (0.5, 36, ["0.5×", "1×", "2×", "5×", "10×", "20×"]),
+        (0.001, 500, ["0.001×", "0.01×", "0.1×", "1×", "10×", "100×"]),  # decades only
+        (0.9, 1.1, ["1×"]),
+        (1.2, 1.9, ["1.2×", "1.9×"]),                 # narrower than a 1-2-5 step
+    ])
+    def test_ratio_ticks(self, lo, hi, labels):
+        from pysyrev.core.report.figures import _ratio_ticks
+        values, text = _ratio_ticks(np.log10(lo), np.log10(hi))
+        assert text == labels
+        assert all(np.log10(lo) - 1e-9 <= v <= np.log10(hi) + 1e-9 for v in values)
+
     def test_similarity_blanks_the_diagonal(self):
         S = np.array([[np.nan, 0.4], [0.4, np.nan]])
         fig = plot_similarity_matrix(S, ["T0", "T1"])
