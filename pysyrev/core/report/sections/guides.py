@@ -61,7 +61,8 @@ def networks_guide(cfg) -> dict:
            + (f", the {cfg.citation.key_routes} citations of highest SPC adding "
               "their own best chains (key routes)" if cfg.citation.key_routes else "")
            + " — " if cfg.citation.main_path else "")
-        + "and the <b>citation flows</b> show which topics draw on which. A "
+        + "and the <b>citation flows</b> show which topics, and which coupling "
+        "communities, draw on which. A "
         "document's <b>local citations</b> count the corpus documents citing it.",
         "<br/>In the coupling and co-citation networks, communities are found with the Leiden algorithm "
         "(resolutions swept, the partition with the best modularity kept); "

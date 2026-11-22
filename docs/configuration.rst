@@ -1357,14 +1357,19 @@ not here.
 
          Direct citations between corpus documents: a reference cites a corpus
          document when it carries its OpenAlex id or its DOI (a WoS reference
-         without a DOI matches nothing).  Three panels follow the co-citation
+         without a DOI matches nothing).  Panels follow the co-citation
          network: a **historiograph** (the most locally cited documents by year
          and topic, with the citations between them), the **main path** (the
          chains of citations the field's lineage runs through) and the
-         **citation flows between topics**, a topic × topic matrix of citations scored as
-         observed / expected, rows citing and columns cited, with each topic's
-         citations kept, given and received.  A topic exchanging fewer than
-         ``connectivity.min_support`` citations with the others gets no role.
+         **citation flows**, between topics and between coupling communities:
+         a group × group matrix of citations scored as observed / expected,
+         rows citing and columns cited, with each group's citations kept, given
+         and received, its median year and its role (source, importer,
+         two-way).  A group exchanging fewer than ``connectivity.min_support``
+         citations with the others gets no role.  Between coupling communities
+         the diagonal is high by construction — a document citing another
+         usually shares references with it — so the off-diagonal cells are the
+         measurement.
          Each document's *local citations* — the corpus documents citing it —
          also appear in the paper selection, and weigh in its relevance axis
          (``paper_selection.composite.local_weight``).

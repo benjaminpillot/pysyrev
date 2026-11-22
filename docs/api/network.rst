@@ -42,7 +42,7 @@ Direct citation
    :members:
 
 .. autofunction:: pysyrev.core.networks.build_citation
-.. autofunction:: pysyrev.core.networks.topic_citation_flows
+.. autofunction:: pysyrev.core.networks.citation_flows
 .. autofunction:: pysyrev.core.networks.flow_profiles
 .. autofunction:: pysyrev.core.networks.historiograph_nodes
 

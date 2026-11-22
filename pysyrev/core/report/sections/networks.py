@@ -1100,63 +1100,94 @@ def _main_path_subsection(result, df, topics, lane_labels, cfg, export_to):
     return {"type": "subsection", "title": "Citation main path", "blocks": blocks}
 
 
-def _citation_flow_subsection(result, topics, lane_labels, export_to, min_support):
-    """Topic × topic citation flows, observed / expected, and each topic's role."""
-    from pysyrev.core.networks import flow_profiles, topic_citation_flows
+# How the citation flow panel speaks of each grouping it is drawn for.
+_FLOW_UNITS = {
+    "topic": dict(unit="topic", units="topics", title="Citation flows between topics",
+                  prefix="citation_flows", note=""),
+    "community": dict(
+        unit="community", units="communities",
+        title="Citation flows between coupling communities",
+        prefix="citation_flows_communities",
+        note=(" Coupling communities are built from shared references, and a "
+              "document citing another usually shares references with it: the "
+              "diagonal is high by construction. The off-diagonal cells and the "
+              "balance are the measurement here — which lines of work build on "
+              "which.")),
+}
+
+
+def _citation_flow_subsection(result, groups, group_labels, years, export_to,
+                              min_support, unit="topic"):
+    """Group × group citation flows, observed / expected, and each group's role.
+
+    *groups* gives each citation node's group (``-1`` = none), *group_labels*
+    its name; *unit* (a key of :data:`_FLOW_UNITS`) words the panel for topics
+    or for coupling communities.
+    """
+    from pysyrev.core.networks import citation_flows, flow_profiles
     from pysyrev.core.report.figures import plot_connectivity_matrix
 
-    C, R, ids = topic_citation_flows(result, topics)
+    w = _FLOW_UNITS[unit]
+    C, R, ids = citation_flows(result, groups)
     if len(ids) < 2 or C.sum() == 0:
         return None
-    labels = [lane_labels.get(t, f"Topic {t}") for t in ids]
-    sizes = [int((topics == t).sum()) for t in ids]
+    labels = [group_labels.get(g, str(g)) for g in ids]
     fig = plot_connectivity_matrix(R, labels, colorbar_title="citations obs/exp",
                                    ratio=True, directed=True)
     rows = []
-    for t, lab, n, p in zip(ids, labels, sizes, flow_profiles(C, min_support)):
-        rows.append([lab, str(n), str(p["kept"]),
+    for g, lab, p in zip(ids, labels, flow_profiles(C, min_support)):
+        members = groups == g
+        yrs = years[members & ~np.isnan(years)]
+        rows.append([lab, str(int(members.sum())),
+                     str(int(np.median(yrs))) if len(yrs) else "—",
+                     str(p["kept"]),
                      "—" if p["self_share"] is None else f"{p['self_share']:.0%}",
                      str(p["given"]), str(p["received"]),
                      f"{p['balance']:+.2f}", p["role"]])
     blocks = [
         {"type": "paragraph", "text": (
-            "Each cell counts the citations from the documents of a topic (row) "
-            "to those of another (column), as <b>observed / expected</b>: the "
-            "count divided by what it would be if every topic kept its totals — "
-            "citations given and received — but cited at random. <b>1.00</b> is "
-            "the expected level. The matrix is not symmetric: a row much above 1 "
-            "in a column means that topic draws on the other, not the reverse. "
-            "The diagonal is each topic citing itself.")},
+            f"Each cell counts the citations from the documents of a {w['unit']} "
+            "(row) to those of another (column), as <b>observed / expected</b>: "
+            f"the count divided by what it would be if every {w['unit']} kept its "
+            "totals — citations given and received — but cited at random. "
+            "<b>1.00</b> is the expected level. The matrix is not symmetric: a "
+            f"row much above 1 in a column means that {w['unit']} draws on the "
+            f"other, not the reverse. The diagonal is each {w['unit']} citing "
+            f"itself.{w['note']}")},
         {"type": "plotly", "figure": fig,
          "caption": ("Rows cite, columns are cited; colour runs on log₁₀ of the "
                      "ratio, darker = more citations than expected."),
-         "filename_prefix": "citation_flows"},
-        {"type": "table", "title": "Citations kept, given and received per topic",
-         "headers": ["Topic", "Docs", "Kept", "Self share", "Given", "Received",
-                     "Balance", "Role"],
-         "rows": rows, "col_widths": [4.4, 1.2, 1.3, 1.7, 1.4, 1.8, 1.7, 2.3]},
+         "filename_prefix": w["prefix"]},
+        {"type": "table",
+         "title": f"Citations kept, given and received per {w['unit']}",
+         "headers": [w["unit"].capitalize(), "Docs", "Median year", "Kept",
+                     "Self share", "Given", "Received", "Balance", "Role"],
+         "rows": rows,
+         "col_widths": [3.8, 1.1, 1.7, 1.2, 1.5, 1.3, 1.6, 1.5, 2.3]},
         {"type": "paragraph", "text": (
-            "<b>Kept</b> counts the citations inside the topic, <b>Self share</b> "
-            "their share of all it gives; <b>Given</b> and <b>Received</b> count "
-            "the citations to and from the other topics. <b>Balance</b> = "
-            "(received − given) / (received + given). A <b>source</b> (balance "
-            "above +0.33) is built upon by the other topics more than it builds "
-            "on them; an <b>importer</b> (below −0.33) the reverse; "
-            f"<b>two-way</b> in between. Under {min_support} citations exchanged, "
-            "the role is left <b>insufficient</b>. Older topics lean to sources "
-            "by construction — a document can only cite what came before it — "
-            "so read the roles alongside the topics' dates.")},
+            f"<b>Kept</b> counts the citations inside the {w['unit']}, <b>Self "
+            "share</b> their share of all it gives; <b>Given</b> and "
+            f"<b>Received</b> count the citations to and from the other "
+            f"{w['units']}. <b>Balance</b> = (received − given) / (received + "
+            f"given). A <b>source</b> (balance above +0.33) is built upon by the "
+            f"other {w['units']} more than it builds on them; an <b>importer</b> "
+            f"(below −0.33) the reverse; <b>two-way</b> in between. Under "
+            f"{min_support} citations exchanged, the role is left "
+            f"<b>insufficient</b>. Older {w['units']} lean to sources by "
+            "construction — a document can only cite what came before it — so "
+            "read the roles alongside the <b>median year</b>.")},
     ]
-    html_block = _export_network_html(fig, export_to, "Citation flows between topics")
+    html_block = _export_network_html(fig, export_to, w["title"])
     if html_block is not None:
         blocks.append(html_block)
-    return {"type": "subsection", "title": "Citation flows between topics",
-            "blocks": blocks}
+    return {"type": "subsection", "title": w["title"], "blocks": blocks}
 
 
 def _build_citation_subsections(citation_result, df, bertopic_results, topic_labels,
-                                section_cfg, export_to):
-    """The direct-citation panels: historiograph, main path, then topic flows."""
+                                section_cfg, export_to, coupling_result=None,
+                                cluster_labels=None):
+    """The direct-citation panels: historiograph, main path, then the citation
+    flows between topics and between coupling communities."""
     if citation_result is None or citation_result.n_edges == 0 or df is None:
         return []
     topics = _topic_of_nodes(citation_result.node_ids, bertopic_results)
@@ -1173,11 +1204,27 @@ def _build_citation_subsections(citation_result, df, bertopic_results, topic_lab
             sub = None
         if sub is not None:
             out.append(sub)
-    flows = _citation_flow_subsection(
-        citation_result, topics, lane_labels, export_to,
-        getattr(section_cfg.connectivity, "min_support", 10))
+
+    years = pd.to_numeric(df.reset_index(drop=True).get("year"),
+                          errors="coerce").to_numpy(dtype=float)
+    min_support = getattr(section_cfg.connectivity, "min_support", 10)
+    flows = _citation_flow_subsection(citation_result, topics, lane_labels, years,
+                                      export_to, min_support, unit="topic")
     if flows is not None:
         out.append(flows)
+
+    # The same citations, grouped by coupling community (the tail left out).
+    if coupling_result is not None and coupling_result.n_nodes:
+        community_of = dict(zip(coupling_result.node_ids,
+                                np.asarray(coupling_result.labels).tolist()))
+        communities = np.array([int(community_of.get(nid, -1))
+                                for nid in citation_result.node_ids], dtype=int)
+        names = {c: _community_name(c, cluster_labels)
+                 for c in sorted(set(communities.tolist())) if c >= 0}
+        flows = _citation_flow_subsection(citation_result, communities, names, years,
+                                          export_to, min_support, unit="community")
+        if flows is not None:
+            out.append(flows)
     return out
 
 
@@ -1229,7 +1276,8 @@ def _build_networks_section(df, coupling_result, cocitation_result,
         sub_blocks.append(cocitation_sub)
 
     sub_blocks.extend(_build_citation_subsections(
-        citation_result, df, bertopic_results, topic_labels, cfg, export_to))
+        citation_result, df, bertopic_results, topic_labels, cfg, export_to,
+        coupling_result=coupling_result, cluster_labels=cluster_labels))
 
     sub_blocks.extend(_build_connectivity_subsections(
         df, coupling_result, cocitation_result, bertopic_results, topic_labels,

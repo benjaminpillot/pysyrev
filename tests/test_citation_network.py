@@ -7,7 +7,7 @@ import pytest
 from pysyrev.core.config import BibNetworkSectionConfig, PaperSelectionConfig
 from pysyrev.core.networks import (
     CitationResult, build_citation, flow_profiles, historiograph_nodes,
-    main_path, topic_citation_flows,
+    main_path, citation_flows,
 )
 
 
@@ -60,14 +60,14 @@ class TestTopicFlows:
     def test_counts_are_directed(self):
         r = CitationResult(node_ids=list("abcd"),
                            edges=np.array([[2, 0], [3, 0], [3, 1], [1, 0]]))
-        C, R, ids = topic_citation_flows(r, [0, 0, 1, 1])
+        C, R, ids = citation_flows(r, [0, 0, 1, 1])
         assert ids == [0, 1]
         assert C.tolist() == [[1, 0], [3, 0]]          # topic 1 cites topic 0, never back
         assert R[1, 0] > 0 and R[0, 1] == 0
 
     def test_nodes_without_topic_are_left_out(self):
         r = CitationResult(node_ids=list("abc"), edges=np.array([[1, 0], [2, 0]]))
-        C, _, ids = topic_citation_flows(r, [0, 1, -1])
+        C, _, ids = citation_flows(r, [0, 1, -1])
         assert ids == [0, 1] and C.sum() == 1
 
     def test_expected_keeps_the_totals(self):
@@ -75,7 +75,7 @@ class TestTopicFlows:
         edges = rng.integers(0, 30, size=(200, 2))
         edges = edges[edges[:, 0] != edges[:, 1]]
         r = CitationResult(node_ids=list(range(30)), edges=edges)
-        C, R, _ = topic_citation_flows(r, [i % 3 for i in range(30)])
+        C, R, _ = citation_flows(r, [i % 3 for i in range(30)])
         E = np.outer(C.sum(1), C.sum(0)) / C.sum()
         assert np.allclose(R * E, C)
 
@@ -156,6 +156,47 @@ class TestCitationPanels:
         table = next(b for b in flows["blocks"] if b["type"] == "table")
         roles = {r[0]: r[-1] for r in table["rows"]}
         assert roles == {"Solar": "source", "Wind": "importer"}
+        years = {r[0]: r[2] for r in table["rows"]}          # median year
+        assert years == {"Solar": "2012", "Wind": "2018"}
+
+    @staticmethod
+    def _coupling(labels):
+        """A coupling result over the corpus, with the given communities.
+        Community 1 = W0 and W1 (the old, cited papers); 0 = W2 and W3."""
+        from pysyrev.core.networks.common import NetworkResult
+        ids = list(_corpus()["id"])
+        return NetworkResult(node_ids=ids, W=np.zeros((5, 5)), labels=np.array(labels),
+                             coords=np.zeros((5, 2)), modularity=0.0)
+
+    def _build_with_communities(self, labels, cluster_labels=None):
+        from pysyrev.core.report.sections.networks import _build_citation_subsections
+        df = _corpus()
+        bt = pd.DataFrame({"id": df["id"], "Topic": [0, 0, 1, 1, -1]})
+        return _build_citation_subsections(
+            build_citation(df), df, bt, None,
+            BibNetworkSectionConfig(connectivity={"min_support": 1}), None,
+            coupling_result=self._coupling(labels), cluster_labels=cluster_labels)
+
+    def test_community_flows(self):
+        subs = self._build_with_communities([1, 1, 0, 0, -1],
+                                            cluster_labels={1: "Energy needs"})
+        assert subs[-1]["title"] == "Citation flows between coupling communities"
+        table = next(b for b in subs[-1]["blocks"] if b["type"] == "table")
+        assert table["headers"][0] == "Community"
+        rows = {r[0]: r for r in table["rows"]}
+        # The tail (-1) is left out; a labelled community carries its label.
+        assert set(rows) == {"C0", "C1 · Energy needs"}
+        assert rows["C1 · Energy needs"][-1] == "source"
+        assert rows["C0"][-1] == "importer"
+        text = " ".join(b["text"] for b in subs[-1]["blocks"] if b["type"] == "paragraph")
+        assert "high by construction" in text
+
+    def test_no_community_panel_without_two_communities(self):
+        subs = self._build_with_communities([0, 0, 0, 0, -1])
+        assert subs[-1]["title"] == "Citation flows between topics"
+
+    def test_no_community_panel_without_coupling(self):
+        assert self._build()[-1]["title"] == "Citation flows between topics"
 
     def test_no_link_no_panel(self):
         from pysyrev.core.report.sections.networks import _build_citation_subsections

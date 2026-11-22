@@ -9,11 +9,11 @@ time. Three readings of it are offered here:
 * :func:`build_citation` — the citation links themselves, with each document's
   **local citations** (how often the corpus cites it) and local references (how
   many corpus documents it cites).
-* :func:`topic_citation_flows` — the topic × topic matrix of citation counts,
-  rows citing and columns cited, scored against a null that keeps each topic's
-  totals: which topics draw on which.
-* :func:`flow_profiles` — per topic, the citations kept inside it, given to the
-  other topics and received from them.
+* :func:`citation_flows` — the group × group matrix of citation counts, rows
+  citing and columns cited, scored against a null that keeps each group's
+  totals: which topics, or which coupling communities, draw on which.
+* :func:`flow_profiles` — per group, the citations kept inside it, given to the
+  other groups and received from them.
 * :func:`main_path` — the search path count of each link and the main path(s):
   the chains of citations most of the field's lineage runs through.
 
@@ -101,24 +101,24 @@ def build_citation(df, ref_col: str = REFS) -> CitationResult:
     return CitationResult(node_ids=node_ids, edges=arr)
 
 
-def topic_citation_flows(result: CitationResult, topics: Sequence[int]):
-    """Citations between topics: counts and observed / expected.
+def citation_flows(result: CitationResult, groups: Sequence[int]):
+    """Citations between groups of documents: counts and observed / expected.
 
-    *topics* gives each node's topic (``-1`` = none, left out). Returns
-    ``(C, R, ids)``: ``C[a, b]`` counts the citations from topic ``ids[a]`` to
-    topic ``ids[b]``; ``R`` divides it by ``out_a * in_b / total``, what the
-    count would be if every topic kept its totals but cited at random. ``1.0``
-    is the expected level. The matrix is not symmetric: rows cite, columns are
-    cited.
+    *groups* gives each node's group — a topic, a coupling community — with
+    ``-1`` for none (left out). Returns ``(C, R, ids)``: ``C[a, b]`` counts the
+    citations from group ``ids[a]`` to group ``ids[b]``; ``R`` divides it by
+    ``out_a * in_b / total``, what the count would be if every group kept its
+    totals but cited at random. ``1.0`` is the expected level. The matrix is
+    not symmetric: rows cite, columns are cited.
     """
-    topics = np.asarray(topics)
-    ids = sorted(int(t) for t in set(topics.tolist()) if t >= 0)
-    pos = {t: k for k, t in enumerate(ids)}
+    groups = np.asarray(groups)
+    ids = sorted(int(g) for g in set(groups.tolist()) if g >= 0)
+    pos = {g: k for k, g in enumerate(ids)}
     C = np.zeros((len(ids), len(ids)))
     for a, b in result.edges:
-        ta, tb = int(topics[a]), int(topics[b])
-        if ta in pos and tb in pos:
-            C[pos[ta], pos[tb]] += 1
+        ga, gb = int(groups[a]), int(groups[b])
+        if ga in pos and gb in pos:
+            C[pos[ga], pos[gb]] += 1
     total = C.sum()
     E = (np.outer(C.sum(axis=1), C.sum(axis=0)) / total if total
          else np.zeros_like(C))
@@ -129,9 +129,9 @@ def topic_citation_flows(result: CitationResult, topics: Sequence[int]):
 
 def flow_profiles(C: np.ndarray, min_support: int = 10,
                   lean: float = 1 / 3) -> List[dict]:
-    """Per topic of a flow matrix *C*: what it keeps, gives and receives.
+    """Per group of a flow matrix *C*: what it keeps, gives and receives.
 
-    ``given`` counts its citations to the other topics, ``received`` theirs to
+    ``given`` counts its citations to the other groups, ``received`` theirs to
     it, ``kept`` the citations inside it (``self_share`` of all it gives).
     ``balance`` = (received − given) / (received + given), in [-1, 1]. Its
     ``role``: ``source`` when the balance exceeds *lean* (the others build on

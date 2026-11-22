@@ -31,8 +31,8 @@ Features
 - **Bibliographic network panels** — coupling and co-citation networks (Salton
   similarity + Leiden communities, readable backbone layout) cross-coloured by
   BERTopic topic, plus an inter-topic connectivity matrix; direct citations
-  between corpus documents as a historiograph and a topic × topic citation
-  flow matrix
+  between corpus documents as a historiograph, a main path and citation flow
+  matrices between topics and between coupling communities
 - **Reading-list selection** — rank the most relevant papers per topic by
   citations, network centrality, or a three-axis composite
 - **PDF and HTML report** — the same declarative report rendered as a

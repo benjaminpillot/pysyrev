@@ -959,7 +959,8 @@ class CitationPanelConfig(ConfigField):
 
     The historiograph draws the *top_n* documents the corpus cites most, by
     year and topic, with the citations between them; the *n_labels* most cited
-    are named. The topic flow matrix uses every citation. With *main_path*, the
+    are named. The flow matrices (between topics, between coupling communities)
+    use every citation. With *main_path*, the
     main path panel draws the chains of citations most of the field's lineage
     runs through (search path counts): the global main path plus the best path
     through each of the *key_routes* heaviest citations (0 = global path alone).
@@ -1010,8 +1011,9 @@ class BibNetworkSectionConfig(ConfigField):
     dataset's raw references (Salton / co-citation matrix → Leiden communities →
     backbone layout). Coupling is coloured by BERTopic topic to reveal the topic
     mix of each community; co-citation by Leiden community by default. The
-    direct citations between corpus documents add a historiograph and a topic
-    flow matrix (:class:`CitationPanelConfig`). Like every
+    direct citations between corpus documents add a historiograph, a main path
+    and citation flow matrices between topics and between coupling communities
+    (:class:`CitationPanelConfig`). Like every
     other report section, the panels render whenever their prerequisite is met —
     here, a reviewed dataset carrying a ``references`` column.
     """
