@@ -959,19 +959,27 @@ class CitationPanelConfig(ConfigField):
 
     The historiograph draws the *top_n* documents the corpus cites most, by
     year and topic, with the citations between them; the *n_labels* most cited
-    are named. The topic flow matrix uses every citation.
+    are named. The topic flow matrix uses every citation. With *main_path*, the
+    main path panel draws the chains of citations most of the field's lineage
+    runs through (search path counts): the global main path plus the best path
+    through each of the *key_routes* heaviest citations (0 = global path alone).
     """
-    top_n:    int = 50     # documents drawn in the historiograph
-    n_labels: int = 15     # of which the most locally cited are named
+    top_n:      int  = 50     # documents drawn in the historiograph
+    n_labels:   int  = 15     # of which the most locally cited are named
+    main_path:  bool = True   # main path panel
+    key_routes: int  = 5      # heaviest citations whose best path joins the global one
 
     def __post_init__(self):
         super().__post_init__()
-        for name in ("top_n", "n_labels"):
+        for name, low in (("top_n", 1), ("n_labels", 0), ("key_routes", 0)):
             v = getattr(self, name)
-            if isinstance(v, bool) or not isinstance(v, int) or v < (1 if name == "top_n" else 0):
+            if isinstance(v, bool) or not isinstance(v, int) or v < low:
                 raise ValueError(f"bib_network.citation.{name} must be a "
-                                 f"{'positive' if name == 'top_n' else 'non-negative'} "
+                                 f"{'positive' if low else 'non-negative'} "
                                  f"integer, got {v!r}")
+        if not isinstance(self.main_path, bool):
+            raise ValueError(f"bib_network.citation.main_path must be true or "
+                             f"false, got {self.main_path!r}")
 
 
 @dataclass
@@ -1145,6 +1153,10 @@ class CompositeConfig(ConfigField):
     aggregate:         str  = "mean"    # "mean" | "gmean" | "chebyshev"
     weights:           Union[None, List[float]] = None  # (centrality, representativeness, relevance); None = equal
     relevance_mode:    str  = "blend"   # "blend" (cit/yr + raw citations) | "cpy" (cit/yr alone)
+    # Share of the relevance axis given to local citations (by corpus documents),
+    # read the same way as the global ones; 0 = global citations alone. Needs the
+    # citation network, i.e. references in the reviewed dataset.
+    local_weight:      float = 0.5
     drop_current_year: bool = True      # drop the incomplete current year from the cit/yr denominator
     current_year:      Union[None, int] = None  # reference year; None = latest year in the corpus
     split_current_year: bool = False    # separate current-year "research fronts" (2-axis) from the historical 3-axis list
@@ -1156,6 +1168,12 @@ class CompositeConfig(ConfigField):
                 "paper_selection.composite.weights must have exactly 3 values "
                 "(centrality, representativeness, relevance)"
             )
+        if (isinstance(self.local_weight, bool)
+                or not isinstance(self.local_weight, (int, float))
+                or not 0 <= self.local_weight <= 1):
+            raise ValueError(
+                "paper_selection.composite.local_weight must be a number in "
+                f"[0, 1], got {self.local_weight!r}")
 
 
 @dataclass

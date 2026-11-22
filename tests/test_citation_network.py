@@ -7,7 +7,7 @@ import pytest
 from pysyrev.core.config import BibNetworkSectionConfig, PaperSelectionConfig
 from pysyrev.core.networks import (
     CitationResult, build_citation, flow_profiles, historiograph_nodes,
-    topic_citation_flows,
+    main_path, topic_citation_flows,
 )
 
 
@@ -116,6 +116,7 @@ class TestCitationPanels:
     def test_historiograph_and_flows(self):
         subs = self._build()
         assert [s["title"] for s in subs] == ["Citation historiograph",
+                                             "Citation main path",
                                              "Citation flows between topics"]
         hist = subs[0]["blocks"]
         fig = next(b for b in hist if b["type"] == "plotly")["figure"]
@@ -130,8 +131,28 @@ class TestCitationPanels:
         text = [t for t in fig.data if t.mode == "text"][0]
         assert list(text.text) == ["Smith 2010"]
 
+    def test_networks_guide_follows_the_main_path_settings(self):
+        from pysyrev.core.report.sections.guides import networks_guide
+        on = networks_guide(BibNetworkSectionConfig())["text"]
+        alone = networks_guide(BibNetworkSectionConfig(citation={"key_routes": 0}))["text"]
+        off = networks_guide(BibNetworkSectionConfig(citation={"main_path": False}))["text"]
+        assert "search path count" in on and "5 citations of highest SPC" in on
+        assert "search path count" in alone and "key routes" not in alone
+        assert "main path" not in off
+
+    def test_main_path_can_be_turned_off(self):
+        titles = [s["title"] for s in self._build(main_path=False)]
+        assert "Citation main path" not in titles and len(titles) == 2
+
+    def test_main_path_table_is_chronological(self):
+        sub = self._build()[1]
+        table = next(b for b in sub["blocks"] if b["type"] == "table")
+        years = [r[0] for r in table["rows"]]
+        assert years == sorted(years)
+        assert {r[5] for r in table["rows"]} <= {"global", "key route"}
+
     def test_flow_table_roles(self):
-        flows = self._build()[1]
+        flows = self._build()[2]
         table = next(b for b in flows["blocks"] if b["type"] == "table")
         roles = {r[0]: r[-1] for r in table["rows"]}
         assert roles == {"Solar": "source", "Wind": "importer"}
@@ -151,13 +172,62 @@ def test_short_author():
     assert _short_author(None) == ""
 
 
+class TestMainPath:
+    """Knowledge flows from cited to citing; paths run from documents citing
+    nothing in the corpus to documents nothing cites."""
+
+    @staticmethod
+    def _diamond():
+        # 2 cites 0 and 1; 3 and 4 cite 2; 5 cites 3 and 4; 6 cites 5;
+        # 6 and 7 cite each other (same year): a cycle to break.
+        edges = np.array([[2, 0], [2, 1], [3, 2], [4, 2], [5, 3], [5, 4],
+                          [6, 5], [7, 6], [6, 7]])
+        years = [2000, 2000, 2001, 2002, 2002, 2003, 2004, 2004]
+        return CitationResult(node_ids=list(range(8)), edges=edges), years
+
+    def test_search_path_counts(self):
+        r, years = self._diamond()
+        mp = main_path(r, years=years, key_routes=0)
+        assert mp.n_paths == 4                 # 2 sources x 2 branches
+        spc = {tuple(a): round(s * mp.n_paths) for a, s in zip(mp.arcs.tolist(), mp.spc)}
+        assert spc[(0, 2)] == 2 and spc[(2, 3)] == 2
+        assert spc[(5, 6)] == 4 and spc[(6, 7)] == 4   # every path runs through them
+
+    def test_cycles_are_broken_forward_in_time(self):
+        r, years = self._diamond()
+        mp = main_path(r, years=years)
+        assert mp.dropped == 1
+        assert (6, 7) in set(map(tuple, mp.arcs.tolist()))   # 6 before 7: kept
+        assert (7, 6) not in set(map(tuple, mp.arcs.tolist()))
+
+    def test_global_path_runs_source_to_sink(self):
+        r, years = self._diamond()
+        mp = main_path(r, years=years, key_routes=0)
+        nodes = mp.global_nodes
+        assert nodes[0] in (0, 1) and nodes[-1] == 7
+        assert nodes[1:] in ([2, 3, 5, 6, 7], [2, 4, 5, 6, 7])
+        assert mp.paths == sorted(mp.global_path)
+
+    def test_key_routes_add_the_other_branches(self):
+        r, years = self._diamond()
+        alone = main_path(r, years=years, key_routes=0)
+        routes = main_path(r, years=years, key_routes=8)
+        assert set(alone.nodes) < set(routes.nodes) == set(range(8))
+
+    def test_no_citation_no_path(self):
+        r = CitationResult(node_ids=["a", "b"], edges=np.zeros((0, 2), dtype=int))
+        assert main_path(r) is None
+
+
 class TestConfig:
 
     def test_defaults(self):
         cfg = BibNetworkSectionConfig()
         assert cfg.citation.top_n == 50 and cfg.citation.n_labels == 15
+        assert cfg.citation.main_path is True and cfg.citation.key_routes == 5
 
-    @pytest.mark.parametrize("bad", [{"top_n": 0}, {"n_labels": -1}, {"top_n": "x"}])
+    @pytest.mark.parametrize("bad", [{"top_n": 0}, {"n_labels": -1}, {"top_n": "x"},
+                                     {"key_routes": -1}, {"main_path": "yes"}])
     def test_validation(self, bad):
         with pytest.raises(ValueError):
             BibNetworkSectionConfig(citation=bad)
@@ -178,3 +248,64 @@ def test_reading_list_shows_local_citations():
     loc = {r[2]: r[k] for r in table["rows"]}
     assert loc["Paper 0"] == "3" and loc["Paper 3"] == "0"
     assert len(table["col_widths"]) == len(table["headers"])
+
+
+class TestLocalRelevance:
+    """Local citations as a second reading of the relevance axis."""
+
+    @staticmethod
+    def _rank(local_weight, local=(0, 0, 9, 0)):
+        from pysyrev.core.paper_ranking import top_papers_3axis
+        recs = [{"publication_year": 2015, "cited_by_count": c, "local": l,
+                 "_text": "solar cooking stove"}
+                for c, l in zip((90, 60, 30, 10), local)]
+        out = top_papers_3axis(recs, [0] * 4, np.ones((4, 4)) - np.eye(4), n=10,
+                               current_year=2024, typicality=[0.5] * 4,
+                               local_key="local", local_weight=local_weight,
+                               text_of=lambda r: r["_text"])
+        return {r["index"]: r for r in out[0]}
+
+    def test_zero_weight_is_global_only(self):
+        rows = self._rank(0.0)
+        assert rows[0]["relevance"] == 1.0 and rows[2]["relevance_local"] is None
+
+    def test_local_citations_lift_a_paper(self):
+        glob, mixed = self._rank(0.0), self._rank(0.5)
+        assert mixed[2]["relevance"] > glob[2]["relevance"]
+        assert mixed[2]["relevance_local"] == 1.0
+        assert mixed[2]["relevance"] == pytest.approx(
+            0.5 * mixed[2]["relevance_global"] + 0.5 * mixed[2]["relevance_local"])
+
+    def test_full_weight_is_local_only(self):
+        rows = self._rank(1.0)
+        assert rows[2]["relevance"] == 1.0
+
+    def test_composite_scores_take_the_local_citations(self, ):
+        from pysyrev.core.report.sections.papers import _composite_scores
+        from pysyrev.core.networks.common import NetworkResult
+        ids = [f"W{i}" for i in range(4)]
+        bt = pd.DataFrame({"id": ids, "Topic": [0] * 4, "year": [2015] * 4,
+                           "cited_by": [90, 60, 30, 10], "Document": ["solar"] * 4})
+        coup = NetworkResult(node_ids=ids, W=np.ones((4, 4)) - np.eye(4),
+                             labels=np.zeros(4, dtype=int), coords=np.zeros((4, 2)),
+                             modularity=0.0)
+        loc = {"W2": 9}
+        base = _composite_scores(coup, bt, current_year=2024, local_citations=loc)
+        mixed = _composite_scores(coup, bt, current_year=2024, local_citations=loc,
+                                  local_weight=0.5)
+        assert base["W2"]["relevance_local"] is None
+        assert mixed["W2"]["relevance"] > base["W2"]["relevance"]
+
+    @pytest.mark.parametrize("bad", [-0.1, 1.5, "half", True])
+    def test_weight_validation(self, bad):
+        from pysyrev.core.config import CompositeConfig
+        with pytest.raises(ValueError):
+            CompositeConfig(local_weight=bad)
+
+    def test_guide_says_so_only_when_used(self):
+        from pysyrev.core.report.sections.guides import paper_selection_guide
+        cfg = PaperSelectionConfig(selection_by="composite")
+        on = paper_selection_guide(cfg, composite_used=True, local_used=True)["text"]
+        off = paper_selection_guide(cfg, composite_used=True, local_used=False)["text"]
+        assert "<i>local</i> ones" in on and "50% of the axis" in on
+        assert "<i>local</i>" not in off

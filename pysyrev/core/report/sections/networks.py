@@ -990,6 +990,116 @@ def _historiograph_subsection(result, df, topics, lane_labels, cfg, export_to):
     return {"type": "subsection", "title": "Citation historiograph", "blocks": blocks}
 
 
+def _main_path_subsection(result, df, topics, lane_labels, cfg, export_to):
+    """The main path(s) of the citation network, drawn on the historiograph's
+    axes, with the documents they run through."""
+    from pysyrev.core.networks import main_path, plot_historiograph
+
+    meta = df.reset_index(drop=True)
+    years = pd.to_numeric(meta.get("year"), errors="coerce").to_numpy(dtype=float)
+    mp = main_path(result, years=years, key_routes=cfg.key_routes)
+    if mp is None or not mp.paths:
+        return None
+    lcs = result.local_citations
+
+    def _txt(i, col, default="—"):
+        v = meta.at[i, col] if col in meta.columns else None
+        return default if v is None or (isinstance(v, float) and np.isnan(v)) else v
+
+    def _year(i):
+        return "—" if np.isnan(years[i]) else str(int(years[i]))
+
+    on_global = set(mp.global_nodes)
+    # Flow through a document: the heaviest main-path link touching it.
+    flow = {}
+    for e in mp.paths:
+        for v in mp.arcs[e]:
+            flow[int(v)] = max(flow.get(int(v), 0.0), float(mp.spc[e]))
+
+    g_years = [years[i] for i in mp.global_nodes if not np.isnan(years[i])]
+    span = f", {int(min(g_years))}–{int(max(g_years))}" if g_years else ""
+    kv_items = [
+        {"key": "Source-to-sink paths", "value": f"{mp.n_paths:,}" if mp.n_paths < 1e12
+         else f"{mp.n_paths:.2e}"},
+        {"key": "Global main path", "value": f"{len(mp.global_nodes)} documents{span}"},
+        {"key": f"With the {cfg.key_routes} key routes" if cfg.key_routes else "Main path",
+         "value": f"{len(mp.nodes)} documents, {len(mp.paths)} citations"},
+    ]
+    if mp.dropped:
+        kv_items.append({"key": "Citations set aside to break cycles",
+                         "value": mp.dropped})
+
+    blocks = [
+        {"type": "paragraph", "text": (
+            "Read against the citations, the network is a set of paths along "
+            "which knowledge flows: from a <i>source</i> (a document citing "
+            "nothing in the corpus) to a <i>sink</i> (one the corpus does not "
+            "cite). The <b>search path count</b> (SPC) of a citation is the "
+            "share of all those paths running through it — how much of the "
+            "field's lineage depends on it. The <b>global main path</b> is the "
+            "source-to-sink chain whose citations carry the largest total SPC: "
+            "the field's backbone. "
+            + (f"The best chains through the {cfg.key_routes} citations of "
+               "highest SPC (<b>key routes</b>) are added, so that a field with "
+               "several lineages shows them all. " if cfg.key_routes else "")
+            + "Documents are placed by year and topic as in the historiograph; "
+            "line width follows the SPC, and the global main path is drawn dark.")},
+        {"type": "key_value", "items": kv_items},
+    ]
+
+    shown = [e for e in mp.paths
+             if not any(np.isnan(years[int(v)]) for v in mp.arcs[e])]
+    if shown:
+        nodes = sorted({int(v) for e in shown for v in mp.arcs[e]})
+        pos = {g: k for k, g in enumerate(nodes)}
+        gset = set(mp.global_path)
+        short = [str(_txt(i, "title"))[:50] for i in nodes]
+        edges = [(pos[int(mp.arcs[e, 0])], pos[int(mp.arcs[e, 1])]) for e in shown]
+        hover = [
+            f"<b>{str(_txt(i, 'title'))[:80]}</b><br>"
+            f"{str(_txt(i, 'author', ''))[:80]}<br>"
+            f"Year: {_year(i)}<br>Topic: {lane_labels.get(int(topics[i]), 'none')}<br>"
+            f"Local citations: {int(lcs[i])}<br>"
+            f"{'On the global main path' if i in on_global else 'On a key route'}"
+            for i in nodes]
+        names = [f"{_short_author(_txt(i, 'author', ''))} {_year(i)}".strip()
+                 for i in nodes]
+        fig = plot_historiograph(
+            years[nodes], topics[nodes], edges,
+            {t: lab for t, lab in lane_labels.items() if t in set(topics[nodes].tolist())},
+            sizes_by=lcs[nodes].astype(float), hover_text=hover, node_text=names,
+            edge_hover=[f"<b>{short[a]}</b><br>is cited by <b>{short[b]}</b><br>"
+                        f"SPC: {mp.spc[e]:.1%} of the paths"
+                        for (a, b), e in zip(edges, shown)],
+            edge_weights=[mp.spc[e] for e in shown],
+            highlight=[e in gset for e in shown])
+        blocks.append({"type": "plotly", "figure": fig,
+                       "caption": ("Main path(s) of the citation network; the "
+                                   "global main path is dark, line width = SPC, "
+                                   "node area = local citations."),
+                       "filename_prefix": "citation_main_path"})
+        html_block = _export_network_html(fig, export_to, "Citation main path")
+        if html_block is not None:
+            blocks.append(html_block)
+
+    rows = []
+    for i in sorted(mp.nodes, key=lambda i: (np.inf if np.isnan(years[i]) else years[i], i)):
+        rows.append([_year(i), _short_author(_txt(i, "author", "")) or "—",
+                     str(_txt(i, "title"))[:90],
+                     lane_labels.get(int(topics[i]), "—"), str(int(lcs[i])),
+                     "global" if i in on_global else "key route",
+                     f"{flow.get(i, 0.0):.1%}"])
+    blocks.append({
+        "type": "table", "title": f"Documents on the main path ({len(rows)})",
+        "headers": ["Year", "Author", "Title", "Topic", "Loc.", "Path", "SPC"],
+        "rows": rows, "col_widths": [1.1, 2.2, 6.6, 3.2, 1.0, 1.7, 1.2]})
+    blocks.append({"type": "paragraph", "text": (
+        "<b>SPC</b> is the heaviest main-path citation touching the document, as "
+        "a share of all source-to-sink paths; <b>Path</b> says whether it lies "
+        "on the global main path or only on a key route.")})
+    return {"type": "subsection", "title": "Citation main path", "blocks": blocks}
+
+
 def _citation_flow_subsection(result, topics, lane_labels, export_to, min_support):
     """Topic × topic citation flows, observed / expected, and each topic's role."""
     from pysyrev.core.networks import flow_profiles, topic_citation_flows
@@ -1046,7 +1156,7 @@ def _citation_flow_subsection(result, topics, lane_labels, export_to, min_suppor
 
 def _build_citation_subsections(citation_result, df, bertopic_results, topic_labels,
                                 section_cfg, export_to):
-    """The direct-citation panels: historiograph, then topic flows."""
+    """The direct-citation panels: historiograph, main path, then topic flows."""
     if citation_result is None or citation_result.n_edges == 0 or df is None:
         return []
     topics = _topic_of_nodes(citation_result.node_ids, bertopic_results)
@@ -1054,6 +1164,15 @@ def _build_citation_subsections(citation_result, df, bertopic_results, topic_lab
                    for t in sorted(set(topics.tolist())) if t >= 0}
     out = [_historiograph_subsection(citation_result, df, topics, lane_labels,
                                      section_cfg.citation, export_to)]
+    if section_cfg.citation.main_path:
+        try:
+            sub = _main_path_subsection(citation_result, df, topics, lane_labels,
+                                        section_cfg.citation, export_to)
+        except Exception as e:             # a detail of the section, not the section
+            print(f"[report] citation main path skipped: {e!r}")
+            sub = None
+        if sub is not None:
+            out.append(sub)
     flows = _citation_flow_subsection(
         citation_result, topics, lane_labels, export_to,
         getattr(section_cfg.connectivity, "min_support", 10))

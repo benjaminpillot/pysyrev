@@ -33,9 +33,11 @@ from pysyrev.core.networks.connectivity import (
 )
 from pysyrev.core.networks.citation import (
     CitationResult,
+    MainPathResult,
     build_citation,
     flow_profiles,
     historiograph_nodes,
+    main_path,
     topic_citation_flows,
 )
 from pysyrev.core.networks.collaboration import (
@@ -80,6 +82,8 @@ __all__ = [
     "topic_citation_flows",
     "flow_profiles",
     "historiograph_nodes",
+    "MainPathResult",
+    "main_path",
     "actor_frame",
     "rank_actors",
     "collaboration_matrix",

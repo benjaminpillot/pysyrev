@@ -14,6 +14,8 @@ time. Three readings of it are offered here:
   totals: which topics draw on which.
 * :func:`flow_profiles` — per topic, the citations kept inside it, given to the
   other topics and received from them.
+* :func:`main_path` — the search path count of each link and the main path(s):
+  the chains of citations most of the field's lineage runs through.
 
 A reference matches a corpus document by OpenAlex id or by DOI, the two keys
 both sources share; a free-text WoS reference without a DOI matches nothing.
@@ -171,3 +173,148 @@ def historiograph_nodes(result: CitationResult, top_n: int,
     order = sorted((i for i in range(result.n_nodes) if lcs[i] > 0),
                    key=lambda i: (-lcs[i], -glob[i], i))
     return np.array(order[:top_n], dtype=int)
+
+
+# ---------------------------------------------------------------------------
+# Main path analysis
+# ---------------------------------------------------------------------------
+#
+# Knowledge flows against the citation: from the cited document to the citing
+# one. Read that way, the citation network is a set of paths from *sources*
+# (documents citing nothing in the corpus) to *sinks* (documents nothing in the
+# corpus cites). The search path count (SPC) of a link is the number of those
+# source-to-sink paths running through it — how much of the field's lineage
+# depends on it. A main path follows the heaviest links from a source to a
+# sink (Hummon & Doreian 1989; Batagelj 2003; Liu & Lu 2012 for key routes).
+
+
+@dataclass
+class MainPathResult:
+    """Search path counts and the main path(s) of a citation network.
+
+    ``arcs`` holds one ``(cited, citing)`` row of node indices per link kept —
+    the direction knowledge flows — and ``spc`` the share of all source-to-sink
+    paths through each (sums along a path are comparable across networks).
+    ``global_path`` and ``paths`` list arc indices: the path with the largest
+    total SPC, and the union of it with the best path through each key route.
+    ``dropped`` counts the citations removed to break cycles.
+    """
+    arcs:        np.ndarray
+    spc:         np.ndarray
+    n_paths:     int
+    global_path: List[int]
+    paths:       List[int]
+    dropped:     int = 0
+
+    @property
+    def nodes(self) -> List[int]:
+        """Documents on the main path(s), each once."""
+        return sorted({int(v) for e in self.paths for v in self.arcs[e]})
+
+    @property
+    def global_nodes(self) -> List[int]:
+        """Documents on the global main path, from source to sink."""
+        if not self.global_path:
+            return []
+        return [int(self.arcs[self.global_path[0], 0])] + [
+            int(self.arcs[e, 1]) for e in self.global_path]
+
+
+def _acyclic_arcs(result: CitationResult, years=None):
+    """The citations as knowledge-flow arcs, with every cycle broken.
+
+    A cycle — two documents citing each other, a preprint and its sources — has
+    no source nor sink to count paths from. Inside each strongly connected
+    component only the arcs running forward in time (year, then node order)
+    are kept; arcs between components never close a cycle. Returns
+    ``(arcs, n_dropped)``.
+    """
+    import igraph as ig
+
+    arcs = result.edges[:, ::-1] if result.n_edges else np.zeros((0, 2), dtype=int)
+    if not len(arcs):
+        return arcs, 0
+    g = ig.Graph(n=result.n_nodes, edges=arcs.tolist(), directed=True)
+    comp = np.array(g.connected_components(mode="strong").membership)
+    yrs = (np.zeros(result.n_nodes) if years is None
+           else np.nan_to_num(np.asarray(years, dtype=float), nan=np.inf))
+    rank = np.empty(result.n_nodes, dtype=int)
+    rank[np.lexsort((np.arange(result.n_nodes), yrs))] = np.arange(result.n_nodes)
+    keep = [(comp[u] != comp[v]) or (rank[u] < rank[v]) for u, v in arcs]
+    keep = np.array(keep, dtype=bool)
+    return arcs[keep], int((~keep).sum())
+
+
+def main_path(result: CitationResult, years=None, key_routes: int = 5) -> Optional[MainPathResult]:
+    """Search path counts and main path(s) of a citation network.
+
+    The **global main path** is the source-to-sink path whose links carry the
+    largest total SPC. Each of the *key_routes* links of highest SPC then adds
+    the best source-to-sink path running through it (key-route main path), so a
+    field with several lineages shows them all; ``0`` keeps the global path
+    alone. *years* (aligned to the nodes) orders the documents when a cycle has
+    to be broken. None when there is no citation.
+    """
+    import igraph as ig
+
+    arcs, dropped = _acyclic_arcs(result, years)
+    if not len(arcs):
+        return None
+    n = result.n_nodes
+    g = ig.Graph(n=n, edges=arcs.tolist(), directed=True)
+    order = g.topological_sorting(mode="out")
+    succ = [[] for _ in range(n)]
+    pred = [[] for _ in range(n)]
+    for e, (u, v) in enumerate(arcs.tolist()):
+        succ[u].append((v, e))
+        pred[v].append((u, e))
+    linked = [bool(succ[v] or pred[v]) for v in range(n)]
+
+    # Paths from the sources to each node, and from each node to the sinks —
+    # exact integers, since path counts grow combinatorially.
+    n_in = [0] * n
+    for v in order:
+        n_in[v] = sum(n_in[u] for u, _ in pred[v]) if pred[v] else 1
+    n_out = [0] * n
+    for v in reversed(order):
+        n_out[v] = sum(n_out[w] for w, _ in succ[v]) if succ[v] else 1
+    total = sum(n_out[v] for v in range(n) if linked[v] and not pred[v])
+    spc = np.array([n_in[u] * n_out[v] / total for u, v in arcs.tolist()])
+
+    # Best total SPC from a source to each node, and from each node to a sink.
+    best_to, back = np.zeros(n), [None] * n
+    for v in order:
+        for u, e in pred[v]:
+            w = best_to[u] + spc[e]
+            if back[v] is None or w > best_to[v]:
+                best_to[v], back[v] = w, e
+    best_from, fwd = np.zeros(n), [None] * n
+    for v in reversed(order):
+        for w_node, e in succ[v]:
+            w = spc[e] + best_from[w_node]
+            if fwd[v] is None or w > best_from[v]:
+                best_from[v], fwd[v] = w, e
+
+    def through(e):
+        """The best source-to-sink path through arc *e*, as arc indices."""
+        u, v = arcs[e]
+        left, x = [], int(u)
+        while back[x] is not None:
+            left.append(back[x])
+            x = int(arcs[back[x], 0])
+        right, x = [], int(v)
+        while fwd[x] is not None:
+            right.append(fwd[x])
+            x = int(arcs[fwd[x], 1])
+        return left[::-1] + [e] + right
+
+    value = np.array([best_to[u] + spc[e] + best_from[v]
+                      for e, (u, v) in enumerate(arcs.tolist())])
+    best = int(np.lexsort((np.arange(len(arcs)), -value))[0])
+    global_path = through(best)
+    paths = set(global_path)
+    for e in np.lexsort((np.arange(len(arcs)), -spc))[:key_routes]:
+        paths.update(through(int(e)))
+    return MainPathResult(arcs=arcs, spc=spc, n_paths=total,
+                          global_path=global_path, paths=sorted(paths),
+                          dropped=dropped)

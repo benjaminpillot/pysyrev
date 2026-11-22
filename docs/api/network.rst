@@ -46,6 +46,11 @@ Direct citation
 .. autofunction:: pysyrev.core.networks.flow_profiles
 .. autofunction:: pysyrev.core.networks.historiograph_nodes
 
+.. autoclass:: pysyrev.core.networks.MainPathResult
+   :members:
+
+.. autofunction:: pysyrev.core.networks.main_path
+
 Shared machinery
 ----------------
 

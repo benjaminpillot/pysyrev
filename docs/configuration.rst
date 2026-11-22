@@ -1357,15 +1357,17 @@ not here.
 
          Direct citations between corpus documents: a reference cites a corpus
          document when it carries its OpenAlex id or its DOI (a WoS reference
-         without a DOI matches nothing).  Two panels follow the co-citation
+         without a DOI matches nothing).  Three panels follow the co-citation
          network: a **historiograph** (the most locally cited documents by year
-         and topic, with the citations between them) and the **citation flows
-         between topics**, a topic × topic matrix of citations scored as
+         and topic, with the citations between them), the **main path** (the
+         chains of citations the field's lineage runs through) and the
+         **citation flows between topics**, a topic × topic matrix of citations scored as
          observed / expected, rows citing and columns cited, with each topic's
          citations kept, given and received.  A topic exchanging fewer than
          ``connectivity.min_support`` citations with the others gets no role.
          Each document's *local citations* — the corpus documents citing it —
-         also appear in the paper selection.
+         also appear in the paper selection, and weigh in its relevance axis
+         (``paper_selection.composite.local_weight``).
 
          ``citation.top_n``
             :Type: ``int``
@@ -1380,6 +1382,28 @@ not here.
 
             Of those, the most cited are named (first author and year) on the
             graph; every node has its full hover.
+
+         ``citation.main_path``
+            :Type: ``bool``
+            :Default: ``true``
+
+            Add the **main path** panel.  Read against the citations, the
+            network is a set of paths along which knowledge flows, from the
+            documents citing nothing in the corpus to those the corpus does not
+            cite.  The *search path count* (SPC) of a citation is the share of
+            those paths running through it; the global main path is the chain
+            whose citations carry the largest total SPC.  Citations that close
+            a cycle (two documents citing each other) are set aside first, the
+            later-to-earlier direction kept.
+
+         ``citation.key_routes``
+            :Type: ``int``
+            :Default: ``5``
+
+            The citations of highest SPC whose best source-to-sink chain is
+            added to the global main path (key-route main path), so a field
+            with several lineages shows them all.  ``0`` keeps the global main
+            path alone.
 
       ``bib_network.connectivity``
 
@@ -1650,6 +1674,19 @@ not here.
             ``blend`` mixes citations per year with raw citations, so an old
             landmark is not beaten by a recent paper with a good rate;
             ``cpy`` uses citations per year alone.
+
+         ``composite.local_weight``
+            :Type: ``float`` in ``[0, 1]``
+            :Default: ``0.5``
+
+            Share of the relevance axis given to the *local* citations — the
+            corpus documents citing the paper — read the same way as the global
+            ones (per year, blended with the raw count under ``blend``):
+            relevance = (1 − w) · global + w · local.  A paper widely cited
+            elsewhere but seldom by this field then ranks lower than its global
+            count suggests.  ``0`` keeps the global citations alone.  Needs the
+            citation network, hence references in the reviewed dataset;
+            without it the relevance is global only.
 
          ``composite.drop_current_year``
             :Type: ``bool``

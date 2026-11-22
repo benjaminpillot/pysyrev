@@ -15,7 +15,7 @@ with every other heatmap of the report.
 
 from __future__ import annotations
 
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Sequence
 
 import numpy as np
 
@@ -266,6 +266,8 @@ def plot_historiograph(years, lanes, edges, lane_labels: dict,
                        hover_text: Optional[List[str]] = None,
                        node_text: Optional[List[str]] = None,
                        edge_hover: Optional[List[str]] = None,
+                       edge_weights: Optional[Sequence[float]] = None,
+                       highlight: Optional[Sequence[bool]] = None,
                        width: int = 950, height: Optional[int] = None):
     """A citation historiograph: documents placed by year, one lane per topic.
 
@@ -279,6 +281,10 @@ def plot_historiograph(years, lanes, edges, lane_labels: dict,
     into a corner. Documents of one topic and year are spread on a small grid
     around their column and lane, the largest at the centre; labels alternate
     above and below their node.
+
+    *edge_weights* (aligned to *edges*) scales the line widths, from thin to
+    thick by the square root of the weight; *highlight* draws the flagged
+    edges darker, above the others.
     """
     import plotly.graph_objects as go
 
@@ -312,12 +318,28 @@ def plot_historiograph(years, lanes, edges, lane_labels: dict,
              if sizes_by is not None else np.full(n, 10.0))
     hover = hover_text if hover_text is not None else [f"node {i}" for i in range(n)]
 
-    ex, ey = [], []
-    for a, b in edges:
-        ex += [x[a], x[b], None]
-        ey += [y[a], y[b], None]
-    data = [go.Scatter(x=ex, y=ey, mode="lines", hoverinfo="skip", showlegend=False,
-                       line=dict(width=0.7, color=_EDGE_COLOR_STRONG), opacity=0.45)]
+    edges = [tuple(e) for e in edges]
+    if edge_weights is None:
+        widths = np.full(len(edges), 0.7)
+    else:
+        wv = np.sqrt(np.clip(np.asarray(edge_weights, dtype=float), 0, None))
+        top = float(wv.max()) if len(wv) and wv.max() > 0 else 1.0
+        # Five width steps, one trace each: Plotly lines take one width per trace.
+        widths = np.round(0.8 + 3.2 * np.ceil(5 * wv / top) / 5, 2)
+    flag = (np.zeros(len(edges), dtype=bool) if highlight is None
+            else np.asarray(highlight, dtype=bool))
+    data = []
+    for hl in (False, True):
+        for wd in sorted(set(widths[flag == hl].tolist())):
+            ex, ey = [], []
+            for (a, b), w_, f_ in zip(edges, widths, flag):
+                if f_ == hl and w_ == wd:
+                    ex += [x[a], x[b], None]
+                    ey += [y[a], y[b], None]
+            data.append(go.Scatter(
+                x=ex, y=ey, mode="lines", hoverinfo="skip", showlegend=False,
+                line=dict(width=wd, color="#333333" if hl else _EDGE_COLOR_STRONG),
+                opacity=0.85 if hl else 0.45))
     if edge_hover is not None and len(edges):
         data.append(go.Scatter(
             x=[(x[a] + x[b]) / 2 for a, b in edges],

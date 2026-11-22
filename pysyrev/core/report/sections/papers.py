@@ -17,7 +17,8 @@ from pysyrev.core.report.sections.common import _topic_label, _wo_outliers
 
 def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                       weights=None, relevance_mode="blend",
-                      drop_current_year=True, current_year=None, ranking=None):
+                      drop_current_year=True, current_year=None, ranking=None,
+                      local_citations=None, local_weight=0.0):
     """Three-axis ranking of papers within their BERTopic topic, keyed by
     document id.
 
@@ -27,7 +28,9 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
     is measured on the whole coupling network, relevance on citations (per year
     and raw), and representativeness is the typicality to the topic: the
     c-TF-IDF similarity of *ranking* (:func:`rank_topic_documents`), or a
-    TF-IDF cosine to the topic's centroid without it. Only the papers of the
+    TF-IDF cosine to the topic's centroid without it. *local_citations* maps a
+    document id to the corpus documents citing it; *local_weight* is their share
+    of the relevance (``0`` = global citations alone). Only the papers of the
     coupling network are scored. The ``aggregate``, ``weights``,
     ``relevance_mode``, ``drop_current_year`` and ``current_year`` knobs are
     forwarded to :func:`pysyrev.core.paper_ranking.top_papers_3axis`. Empty
@@ -68,6 +71,7 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
             records.append({
                 "publication_year": (None if pd.isna(year) else int(_num(year))),
                 "cited_by_count": _num(row.get("cited_by")),
+                "local_citations": float((local_citations or {}).get(nid, 0)),
                 "_text": str(row.get(text_col) or ""),
             })
             labels.append(int(_num(row.get("Topic"), -1)))  # -1: outlier, not ranked
@@ -83,6 +87,8 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                            current_year=current_year, relevance_mode=relevance_mode,
                            drop_current_year=drop_current_year, aggregate=aggregate,
                            typicality=(typicality if typical is not None else None),
+                           local_key=("local_citations" if local_citations else None),
+                           local_weight=local_weight,
                            text_of=lambda r: r.get("_text", ""))
     detail = {}
     for rows in top.values():
@@ -93,6 +99,8 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                 "relevance": r["relevance"],
                 "representativeness": r["representativeness"],
                 "relevance_dropped": r["relevance_dropped"],
+                "relevance_global": r["relevance_global"],
+                "relevance_local": r["relevance_local"],
             }
     return detail
 
@@ -280,6 +288,8 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
             drop_current_year=comp.drop_current_year,
             current_year=comp.current_year,
             ranking=ranking,
+            local_citations=local_citations,
+            local_weight=comp.local_weight,
         )
         _degree_map = {nid: d["score"] for nid, d in _composite_detail.items()}
         selection_label = "Most relevant (3-axis)"
@@ -389,6 +399,8 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
         det = _composite_detail
         for col, key in [("composite_score", "score"), ("centrality", "centrality"),
                          ("relevance", "relevance"), ("representativeness", "representativeness"),
+                         ("relevance_global", "relevance_global"),
+                         ("relevance_local", "relevance_local"),
                          ("_reldrop", "relevance_dropped")]:
             full_df[col] = full_df[id_col].map(lambda i: (det.get(i) or {}).get(key))
 
@@ -506,7 +518,10 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
 
     from pysyrev.core.report.sections.guides import paper_selection_guide
     blocks = [
-        paper_selection_guide(sel_cfg, composite_used=is_composite),
+        paper_selection_guide(
+            sel_cfg, composite_used=is_composite,
+            local_used=(is_composite and bool(local_citations)
+                        and sel_cfg.composite.local_weight > 0)),
         {
             "type":       "table",
             "title":      f"Paper reading list — {len(full_df)} papers selected",
