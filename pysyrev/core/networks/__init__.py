@@ -1,4 +1,4 @@
-"""Reworked bibliographic networks (coupling first; co-citation/citation next).
+"""Bibliographic networks: coupling, co-citation, direct citation, collaboration.
 
 Shared, type-agnostic machinery lives in :mod:`.common`; each network type
 contributes only its similarity-matrix builder and a thin ``build_*`` compose
@@ -31,6 +31,13 @@ from pysyrev.core.networks.connectivity import (
     coupling_inout,
     groups_from_labels,
 )
+from pysyrev.core.networks.citation import (
+    CitationResult,
+    build_citation,
+    flow_profiles,
+    historiograph_nodes,
+    topic_citation_flows,
+)
 from pysyrev.core.networks.collaboration import (
     actor_frame,
     build_collaboration,
@@ -38,7 +45,7 @@ from pysyrev.core.networks.collaboration import (
     collaboration_summary,
     rank_actors,
 )
-from pysyrev.core.networks.plotting import plot_network
+from pysyrev.core.networks.plotting import plot_historiograph, plot_network
 # The matrix panels moved to the report-wide figure module; re-exported here so
 # the networks package keeps offering the figures its analyses feed.
 from pysyrev.core.report.figures import (plot_connectivity_matrix,
@@ -53,6 +60,7 @@ __all__ = [
     "cluster_terms",
     "community_topic_crosstab",
     "plot_network",
+    "plot_historiograph",
     "salton_coupling",
     "build_coupling",
     "cocitation_matrix",
@@ -67,6 +75,11 @@ __all__ = [
     "corpus_baseline",
     "coupling_inout",
     "groups_from_labels",
+    "CitationResult",
+    "build_citation",
+    "topic_citation_flows",
+    "flow_profiles",
+    "historiograph_nodes",
     "actor_frame",
     "rank_actors",
     "collaboration_matrix",

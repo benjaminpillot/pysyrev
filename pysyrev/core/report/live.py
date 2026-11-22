@@ -90,6 +90,12 @@ CONTROLS: Dict[str, List[dict]] = {
     "bib_network": [
         {"title": "Bibliographic coupling", "controls": _edge_controls("coupling")},
         {"title": "Co-citation", "controls": _edge_controls("cocitation")},
+        {"title": "Citation historiograph", "controls": [
+            {"path": "citation.top_n", "kind": "int", "min": 1, "max": 2000,
+             "hint": "most locally cited documents drawn"},
+            {"path": "citation.n_labels", "kind": "int", "min": 0, "max": 2000,
+             "hint": "of which named"},
+        ]},
         {"title": "Connectivity", "controls": [
             {"path": "connectivity.min_support", "kind": "int", "min": 1, "max": 100000,
              "hint": "observations needed to report an internal ratio"},

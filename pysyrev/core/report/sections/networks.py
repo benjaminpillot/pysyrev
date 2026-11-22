@@ -1,10 +1,12 @@
 """
-The bibliographic-network section: coupling, co-citation and connectivity.
+The bibliographic-network section: coupling, co-citation, direct citation and
+connectivity.
 
-Both network panels are drawn by one builder — they differ only in what the
-similarity matrix counts and in the prose that names it — and both feed the
-connectivity matrices that say which groups are bibliographically adjacent and
-which are siloed.
+Both similarity networks are drawn by one builder — they differ only in what the
+matrix counts and in the prose that names it — and both feed the connectivity
+matrices that say which groups are bibliographically adjacent and which are
+siloed. Direct citation, which has a direction and a date, gets its own panels:
+a historiograph and a topic flow matrix.
 
 Every enrichment here degrades rather than propagates: unresolved reference
 metadata, a failed LLM community label or a missing export directory costs the
@@ -16,6 +18,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from pysyrev.core.report.sections.common import _short_label, _topic_label
 
@@ -874,18 +877,205 @@ def _build_community_topic_mapping_subsection(coupling_result, bertopic_results,
             "blocks": sub_content}
 
 
+def _short_author(author_field) -> str:
+    """First author's surname: 'Smith, John', 'Smith J' and 'John Smith' alike."""
+    if not isinstance(author_field, str) or not author_field.strip():
+        return ""
+    first = author_field.split(";")[0].strip()
+    if "," in first:
+        return first.split(",")[0].strip()
+    parts = first.split()
+    if len(parts) > 1 and len(parts[-1]) <= 2 and parts[-1].isupper():
+        return parts[0]                      # WoS 'Smith J'
+    return parts[-1] if parts else ""
+
+
+def _topic_of_nodes(node_ids, bertopic_results) -> np.ndarray:
+    """BERTopic topic of each node, ``-1`` when it has none."""
+    topic_of = {}
+    if bertopic_results is not None and "Topic" in bertopic_results.columns:
+        id_col = next((c for c in ["id", "ID"] if c in bertopic_results.columns), None)
+        if id_col:
+            topic_of = dict(zip(bertopic_results[id_col], bertopic_results["Topic"]))
+    return np.array([int(topic_of.get(nid, -1)) for nid in node_ids], dtype=int)
+
+
+def _historiograph_subsection(result, df, topics, lane_labels, cfg, export_to):
+    """The citation historiograph and the corpus's most locally cited documents."""
+    from pysyrev.core.networks import historiograph_nodes, plot_historiograph
+
+    meta = df.reset_index(drop=True)
+    lcs = result.local_citations
+    lrs = result.local_references
+    glob = pd.to_numeric(meta.get("cited_by"), errors="coerce").to_numpy(dtype=float)
+    years = pd.to_numeric(meta.get("year"), errors="coerce").to_numpy(dtype=float)
+
+    def _txt(i, col, default="—"):
+        v = meta.at[i, col] if col in meta.columns else None
+        return default if v is None or (isinstance(v, float) and np.isnan(v)) else v
+
+    def _year(i):
+        return "—" if np.isnan(years[i]) else str(int(years[i]))
+
+    def _glob(i):
+        return "—" if np.isnan(glob[i]) else str(int(glob[i]))
+
+    nodes = np.array([i for i in historiograph_nodes(result, cfg.top_n, glob)
+                      if not np.isnan(years[i])], dtype=int)
+    n_citing = int((lrs > 0).sum())
+    n_cited = int((lcs > 0).sum())
+    kv = {"type": "key_value", "items": [
+        {"key": "Documents", "value": result.n_nodes},
+        {"key": "Citation links", "value": result.n_edges},
+        {"key": "Documents citing the corpus",
+         "value": f"{n_citing} ({n_citing / max(result.n_nodes, 1):.0%})"},
+        {"key": "Documents cited by the corpus",
+         "value": f"{n_cited} ({n_cited / max(result.n_nodes, 1):.0%})"},
+    ]}
+    blocks = [
+        {"type": "paragraph", "text": (
+            "Here a link is a <b>direct citation</b>: a document of the corpus "
+            "citing another document of the corpus. Unlike coupling and "
+            "co-citation it has a direction and a date. The historiograph places "
+            f"the {len(nodes)} documents the corpus cites most by publication "
+            "year (left to right) and topic (one lane each), with the citations "
+            "between them; a line runs from the later, citing document back to "
+            "the earlier, cited one. Node area follows the <b>local "
+            "citations</b>, the number of corpus documents citing it.")},
+        kv,
+    ]
+    if len(nodes) >= 2:
+        pos = {int(g): k for k, g in enumerate(nodes)}
+        sub_edges = [(pos[int(a)], pos[int(b)]) for a, b in result.edges
+                     if int(a) in pos and int(b) in pos]
+        short = [str(_txt(i, "title"))[:50] for i in nodes]
+        hover = [
+            f"<b>{str(_txt(i, 'title'))[:80]}</b><br>"
+            f"{str(_txt(i, 'author', ''))[:80]}<br>"
+            f"Year: {_year(i)}<br>Topic: {lane_labels.get(int(topics[i]), 'none')}<br>"
+            f"Local citations: {int(lcs[i])}<br>Global citations: {_glob(i)}"
+            for i in nodes]
+        names = [f"{_short_author(_txt(i, 'author', ''))} {_year(i)}".strip()
+                 if k < cfg.n_labels else "" for k, i in enumerate(nodes)]
+        fig = plot_historiograph(
+            years[nodes], topics[nodes], sub_edges,
+            {t: lab for t, lab in lane_labels.items() if t in set(topics[nodes].tolist())},
+            sizes_by=lcs[nodes].astype(float), hover_text=hover, node_text=names,
+            edge_hover=[f"<b>{short[a]}</b><br>cites <b>{short[b]}</b>"
+                        for a, b in sub_edges])
+        blocks.append({"type": "plotly", "figure": fig,
+                       "caption": (f"The {len(nodes)} most locally cited documents "
+                                   f"and the {len(sub_edges)} citations among them; "
+                                   "colour = topic, area = local citations."),
+                       "filename_prefix": "citation_historiograph"})
+        html_block = _export_network_html(fig, export_to, "Citation historiograph")
+        if html_block is not None:
+            blocks.append(html_block)
+
+    top = [i for i in np.argsort(-lcs, kind="stable")[:10] if lcs[i] > 0]
+    if top:
+        blocks.append({
+            "type": "table",
+            "title": "Most locally cited documents",
+            "headers": ["Title", "Year", "Topic", "Local cit.", "Global cit."],
+            "rows": [[str(_txt(i, "title"))[:90], _year(i),
+                      lane_labels.get(int(topics[i]), "—"), str(int(lcs[i])), _glob(i)]
+                     for i in top],
+            "col_widths": [8.0, 1.2, 4.2, 1.8, 1.8],
+        })
+        blocks.append({"type": "paragraph", "text": (
+            "Local citations measure a document's weight <i>in this field</i>; "
+            "global citations, its weight anywhere. A document cited widely but "
+            "seldom by the corpus is peripheral to it, whatever its fame.")})
+    return {"type": "subsection", "title": "Citation historiograph", "blocks": blocks}
+
+
+def _citation_flow_subsection(result, topics, lane_labels, export_to, min_support):
+    """Topic × topic citation flows, observed / expected, and each topic's role."""
+    from pysyrev.core.networks import flow_profiles, topic_citation_flows
+    from pysyrev.core.report.figures import plot_connectivity_matrix
+
+    C, R, ids = topic_citation_flows(result, topics)
+    if len(ids) < 2 or C.sum() == 0:
+        return None
+    labels = [lane_labels.get(t, f"Topic {t}") for t in ids]
+    sizes = [int((topics == t).sum()) for t in ids]
+    fig = plot_connectivity_matrix(R, labels, colorbar_title="citations obs/exp",
+                                   ratio=True, directed=True)
+    rows = []
+    for t, lab, n, p in zip(ids, labels, sizes, flow_profiles(C, min_support)):
+        rows.append([lab, str(n), str(p["kept"]),
+                     "—" if p["self_share"] is None else f"{p['self_share']:.0%}",
+                     str(p["given"]), str(p["received"]),
+                     f"{p['balance']:+.2f}", p["role"]])
+    blocks = [
+        {"type": "paragraph", "text": (
+            "Each cell counts the citations from the documents of a topic (row) "
+            "to those of another (column), as <b>observed / expected</b>: the "
+            "count divided by what it would be if every topic kept its totals — "
+            "citations given and received — but cited at random. <b>1.00</b> is "
+            "the expected level. The matrix is not symmetric: a row much above 1 "
+            "in a column means that topic draws on the other, not the reverse. "
+            "The diagonal is each topic citing itself.")},
+        {"type": "plotly", "figure": fig,
+         "caption": ("Rows cite, columns are cited; colour runs on log₁₀ of the "
+                     "ratio, darker = more citations than expected."),
+         "filename_prefix": "citation_flows"},
+        {"type": "table", "title": "Citations kept, given and received per topic",
+         "headers": ["Topic", "Docs", "Kept", "Self share", "Given", "Received",
+                     "Balance", "Role"],
+         "rows": rows, "col_widths": [4.4, 1.2, 1.3, 1.7, 1.4, 1.8, 1.7, 2.3]},
+        {"type": "paragraph", "text": (
+            "<b>Kept</b> counts the citations inside the topic, <b>Self share</b> "
+            "their share of all it gives; <b>Given</b> and <b>Received</b> count "
+            "the citations to and from the other topics. <b>Balance</b> = "
+            "(received − given) / (received + given). A <b>source</b> (balance "
+            "above +0.33) is built upon by the other topics more than it builds "
+            "on them; an <b>importer</b> (below −0.33) the reverse; "
+            f"<b>two-way</b> in between. Under {min_support} citations exchanged, "
+            "the role is left <b>insufficient</b>. Older topics lean to sources "
+            "by construction — a document can only cite what came before it — "
+            "so read the roles alongside the topics' dates.")},
+    ]
+    html_block = _export_network_html(fig, export_to, "Citation flows between topics")
+    if html_block is not None:
+        blocks.append(html_block)
+    return {"type": "subsection", "title": "Citation flows between topics",
+            "blocks": blocks}
+
+
+def _build_citation_subsections(citation_result, df, bertopic_results, topic_labels,
+                                section_cfg, export_to):
+    """The direct-citation panels: historiograph, then topic flows."""
+    if citation_result is None or citation_result.n_edges == 0 or df is None:
+        return []
+    topics = _topic_of_nodes(citation_result.node_ids, bertopic_results)
+    lane_labels = {t: _topic_label(t, topic_labels)
+                   for t in sorted(set(topics.tolist())) if t >= 0}
+    out = [_historiograph_subsection(citation_result, df, topics, lane_labels,
+                                     section_cfg.citation, export_to)]
+    flows = _citation_flow_subsection(
+        citation_result, topics, lane_labels, export_to,
+        getattr(section_cfg.connectivity, "min_support", 10))
+    if flows is not None:
+        out.append(flows)
+    return out
+
+
 def _build_networks_section(df, coupling_result, cocitation_result,
                             bertopic_results, topic_labels, section_cfg,
                             export_to, section_n, cluster_labels=None,
-                            cocitation_labels=None):
-    """Section — bibliographic coupling and co-citation networks.
+                            cocitation_labels=None, citation_result=None):
+    """Section — bibliographic coupling, co-citation and direct citation.
 
     Coupling and co-citation are recomputed from the reviewed dataset's raw
     references (Salton / co-citation matrix → Leiden communities → backbone
     layout) and rendered with Plotly; coupling is coloured by BERTopic topic (the
-    croisement). Connectivity panels follow: one by topic, then one per network by
-    Leiden community (see :func:`_build_connectivity_subsections`). Citation is
-    intentionally not rendered yet.
+    croisement). The direct citations between corpus documents follow, as a
+    historiograph and a topic flow matrix (see
+    :func:`_build_citation_subsections`). Connectivity panels close the section:
+    one by topic, then one per network by Leiden community (see
+    :func:`_build_connectivity_subsections`).
     """
     cfg = section_cfg
     sub_blocks = []
@@ -918,6 +1108,9 @@ def _build_networks_section(df, coupling_result, cocitation_result,
     )
     if cocitation_sub is not None:
         sub_blocks.append(cocitation_sub)
+
+    sub_blocks.extend(_build_citation_subsections(
+        citation_result, df, bertopic_results, topic_labels, cfg, export_to))
 
     sub_blocks.extend(_build_connectivity_subsections(
         df, coupling_result, cocitation_result, bertopic_results, topic_labels,

@@ -180,6 +180,9 @@ defaults, in the :doc:`configuration reference <configuration>`.
      - ``coupling.edge_width_range``, ``cocitation.edge_width_range``
      - Thinnest / thickest edge (linear scale)
    * -
+     - ``citation.top_n``, ``citation.n_labels``
+     - Documents drawn in the citation historiograph, and how many are named
+   * -
      - ``connectivity.min_support``
      - Observations needed before an internal ratio is reported
 

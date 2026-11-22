@@ -240,11 +240,12 @@ def _allocate_reading_budget(sizes, budget, min_per_topic, max_per_topic=None,
 def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
                                    sel_cfg, export_to, section_n,
                                    coupling_result=None, cocitation_result=None,
-                                   ranking=None):
+                                   ranking=None, local_citations=None):
     """Section — paper reading list (synthetic table + annex export).
 
     *ranking* is :func:`rank_topic_documents`' output, the typicality axis of
-    the three-axis score.
+    the three-axis score. *local_citations* maps a document id to the number of
+    corpus documents citing it, shown beside its global citations.
     """
     REQUIRED = {"year", "cited_by", "document_type", "title", "doi", "Topic"}
     if not REQUIRED.issubset(bertopic_results.columns):
@@ -438,6 +439,13 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
         except Exception:
             return "-"
 
+    # Local citations: how many corpus documents cite the paper.
+    has_local = bool(local_citations) and id_col is not None
+    if has_local:
+        full_df["local_citations"] = full_df[id_col].map(local_citations)
+        if fronts_export is not None:
+            fronts_export["local_citations"] = fronts_export[id_col].map(local_citations)
+
     if is_composite:
         headers    = ["Topic", "Label", "Title", "Year", "Cit.",
                       "Score", "Cent.", "Rel.", "Typ.", "DOI", "Selection"]
@@ -445,6 +453,11 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
     else:
         headers    = ["Topic", "Label", "Title", "Type", "Year", "Cit.", "DOI", "Selection"]
         col_widths = [1.0, 2.5, 5.5, 1.5, 1.0, 1.0, 2.5, 2.0]  # 17 cm
+    cit_at = headers.index("Cit.") + 1
+    if has_local:
+        headers.insert(cit_at, "Loc.")
+        col_widths.insert(cit_at, 0.8)
+        col_widths[2] -= 0.8                         # the title gives the room
 
     table_rows = []
     for _, row in full_df.iterrows():
@@ -465,6 +478,8 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
                 _fmt_cit(row.get("cited_by")), _fmt_doi(row.get("doi")),
                 str(row.get("_selection", "-")),
             ]
+        if has_local:
+            cells.insert(cit_at, _fmt_cit(row.get("local_citations")))
         table_rows.append(cells)
 
     # Export annex
@@ -509,9 +524,16 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
         front_rows = []
         ordered = fronts_export.sort_values(
             ["Topic", "composite_score"], ascending=[True, False])
+        front_headers = ["Topic", "Label", "Title", "Year", "Cit.",
+                         "Score", "Cent.", "Typ.", "DOI"]
+        front_widths = [1.0, 2.4, 5.2, 0.9, 0.9, 1.1, 1.1, 1.1, 2.8]
+        if has_local:
+            front_headers.insert(5, "Loc.")
+            front_widths.insert(5, 0.8)
+            front_widths[2] -= 0.8
         for _, row in ordered.iterrows():
             tid = int(row["Topic"])
-            front_rows.append([
+            cells = [
                 str(tid), _topic_label(tid, topic_labels),
                 str(row.get("title", "-"))[:100],
                 _fmt_year(row.get("year")), _fmt_cit(row.get("cited_by")),
@@ -519,15 +541,17 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
                 _fmt_axis(row.get("centrality")),
                 _fmt_axis(row.get("representativeness")),
                 _fmt_doi(row.get("doi")),
-            ])
+            ]
+            if has_local:
+                cells.insert(5, _fmt_cit(row.get("local_citations")))
+            front_rows.append(cells)
         if front_rows:
             blocks.append({
                 "type":       "table",
                 "title":      f"Research fronts — current-year papers ({len(front_rows)})",
-                "headers":    ["Topic", "Label", "Title", "Year", "Cit.",
-                               "Score", "Cent.", "Typ.", "DOI"],
+                "headers":    front_headers,
                 "rows":       front_rows,
-                "col_widths": [1.0, 2.4, 5.2, 0.9, 0.9, 1.1, 1.1, 1.1, 2.8],
+                "col_widths": front_widths,
             })
             blocks.append({"type": "paragraph", "text": (
                 "Research fronts are the current (incomplete) year's papers, ranked on "

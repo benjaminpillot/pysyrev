@@ -954,6 +954,27 @@ class CocitationPanelConfig(ConfigField):
 
 
 @dataclass
+class CitationPanelConfig(ConfigField):
+    """Direct-citation panels (corpus document → corpus document).
+
+    The historiograph draws the *top_n* documents the corpus cites most, by
+    year and topic, with the citations between them; the *n_labels* most cited
+    are named. The topic flow matrix uses every citation.
+    """
+    top_n:    int = 50     # documents drawn in the historiograph
+    n_labels: int = 15     # of which the most locally cited are named
+
+    def __post_init__(self):
+        super().__post_init__()
+        for name in ("top_n", "n_labels"):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, int) or v < (1 if name == "top_n" else 0):
+                raise ValueError(f"bib_network.citation.{name} must be a "
+                                 f"{'positive' if name == 'top_n' else 'non-negative'} "
+                                 f"integer, got {v!r}")
+
+
+@dataclass
 class ConnectivityConfig(ConfigField):
     """Inter-group connectivity matrix panels (rendered for BOTH topic and
     community groupings).
@@ -980,18 +1001,22 @@ class BibNetworkSectionConfig(ConfigField):
     The coupling and co-citation networks are recomputed from the reviewed
     dataset's raw references (Salton / co-citation matrix → Leiden communities →
     backbone layout). Coupling is coloured by BERTopic topic to reveal the topic
-    mix of each community; co-citation by Leiden community by default. Like every
+    mix of each community; co-citation by Leiden community by default. The
+    direct citations between corpus documents add a historiograph and a topic
+    flow matrix (:class:`CitationPanelConfig`). Like every
     other report section, the panels render whenever their prerequisite is met —
     here, a reviewed dataset carrying a ``references`` column.
     """
     coupling:     CouplingPanelConfig   = None
     cocitation:   CocitationPanelConfig = None
+    citation:     CitationPanelConfig   = None
     connectivity: ConnectivityConfig    = None
 
     def __post_init__(self):
         super().__post_init__()
         self.coupling     = _with_defaults(CouplingPanelConfig, self.coupling, 'coupling')
         self.cocitation   = _with_defaults(CocitationPanelConfig, self.cocitation, 'cocitation')
+        self.citation     = _with_defaults(CitationPanelConfig, self.citation, 'citation')
         self.connectivity = _with_defaults(ConnectivityConfig, self.connectivity, 'connectivity')
 
 

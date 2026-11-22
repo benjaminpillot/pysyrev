@@ -1353,6 +1353,34 @@ not here.
 
          Thinnest and thickest edge, in pixels (``linear`` scale only).
 
+      ``bib_network.citation``
+
+         Direct citations between corpus documents: a reference cites a corpus
+         document when it carries its OpenAlex id or its DOI (a WoS reference
+         without a DOI matches nothing).  Two panels follow the co-citation
+         network: a **historiograph** (the most locally cited documents by year
+         and topic, with the citations between them) and the **citation flows
+         between topics**, a topic × topic matrix of citations scored as
+         observed / expected, rows citing and columns cited, with each topic's
+         citations kept, given and received.  A topic exchanging fewer than
+         ``connectivity.min_support`` citations with the others gets no role.
+         Each document's *local citations* — the corpus documents citing it —
+         also appear in the paper selection.
+
+         ``citation.top_n``
+            :Type: ``int``
+            :Default: ``50``
+
+            Documents drawn in the historiograph: the ones the corpus cites
+            most.
+
+         ``citation.n_labels``
+            :Type: ``int``
+            :Default: ``15``
+
+            Of those, the most cited are named (first author and year) on the
+            graph; every node has its full hover.
+
       ``bib_network.connectivity``
 
          Inter-community and inter-topic connectivity matrices.  Each block is

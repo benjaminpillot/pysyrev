@@ -177,10 +177,11 @@ def build_report_data(run_dir: str,
     _add("topics", _topics(sec.topics), _topics)
     n += 1
 
-    # Compute the coupling and co-citation networks once from the reviewed
-    # dataset's raw references — shared by the networks section and by
-    # network-based paper selection.
+    # Compute the coupling, co-citation and citation networks once from the
+    # reviewed dataset's raw references — shared by the networks section and by
+    # the paper selection.
     _doc_df = _networks_df = _coupling_result = _cocitation_result = None
+    _citation_result = None
     if not coupling_dataset:
         print("[report] networks skipped: no coupling dataset was provided "
               "(topic_model.doc_dataset is empty/unresolved) — the networks, "
@@ -230,6 +231,12 @@ def build_report_data(run_dir: str,
             except Exception as e:
                 print(f"[report] co-citation network skipped: {e!r}")
                 _cocitation_result = None
+            try:
+                from pysyrev.core.networks import build_citation
+                _citation_result = build_citation(_networks_df, ref_col=ref_col)
+            except Exception as e:
+                print(f"[report] citation network skipped: {e!r}")
+                _citation_result = None
 
     # Human-readable labels for the communities of both networks, via the same
     # LLM used for topics. Computed once and cached (keyed on a hash of the
@@ -248,7 +255,8 @@ def build_report_data(run_dir: str,
                 _networks_df, _coupling_result, _cocitation_result,
                 bertopic_results, topic_labels, cfg, export_to, n,
                 cluster_labels=_cluster_labels,
-                cocitation_labels=_cocitation_labels)
+                cocitation_labels=_cocitation_labels,
+                citation_result=_citation_result)
 
         section = _optional_section("networks", _networks, sec.bib_network, export_to)
         if section is not None:
@@ -307,6 +315,9 @@ def build_report_data(run_dir: str,
         coupling_result=_coupling_result,
         cocitation_result=_cocitation_result,
         ranking=_ranking,
+        local_citations=(dict(zip(_citation_result.node_ids,
+                                  _citation_result.local_citations.tolist()))
+                         if _citation_result is not None else None),
     )
     if section is not None:
         _add("paper_selection", section)

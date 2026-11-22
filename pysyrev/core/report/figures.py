@@ -138,7 +138,7 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
                              baseline: Optional[float] = None,
                              title: Optional[str] = None,
                              colorbar_title: str = "mean coupling",
-                             ratio: bool = False):
+                             ratio: bool = False, directed: bool = False):
     """Inter-group connectivity matrix.
 
     ``M[i,j]`` is the weight between groups *i* and *j* (diagonal = internal
@@ -152,16 +152,21 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
     spans orders of magnitude around a baseline of 1: colour then runs on
     ``log10(M)`` so a modest block stays distinguishable beside an extreme one,
     while the cells and the hover keep showing the ratio itself.
+
+    With ``directed=True`` the matrix is not symmetric: rows act on columns
+    (rows cite, columns are cited), which the axis titles and the hover say.
     """
+    arrow = "→" if directed else "↔"
+    axes = (dict(y_title="Citing", x_title="Cited") if directed else {})
     subtitle = f"  (corpus baseline {baseline:.2f})" if baseline is not None else ""
     heading  = (title + subtitle) if title else (subtitle.strip() or None)
     if not ratio:
         return matrix_heatmap(
             M, labels, labels,
             text_format=lambda v: f"{v:.1f}",
-            hovertemplate="%{y} ↔ %{x}: %{z:.2f}<extra></extra>",
+            hovertemplate=f"%{{y}} {arrow} %{{x}}: %{{z:.2f}}<extra></extra>",
             colorbar_title=colorbar_title,
-            title=heading,
+            title=heading, **axes,
         )
 
     M = np.asarray(M, dtype=float)
@@ -179,10 +184,10 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
         z, labels, labels,
         text_format=_ratio_text,
         text_values=M,
-        hovertemplate="%{y} ↔ %{x}: %{text}× expected<extra></extra>",
+        hovertemplate=f"%{{y}} {arrow} %{{x}}: %{{text}}× expected<extra></extra>",
         colorbar_title=colorbar_title,
         zmin=floor,
-        title=heading,
+        title=heading, **axes,
     )
 
 

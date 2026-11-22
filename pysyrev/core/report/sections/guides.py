@@ -42,7 +42,7 @@ def topics_guide(ranked: bool, labelled: bool) -> dict:
 
 def networks_guide(cfg) -> dict:
     return _box(
-        "Two views of the corpus' reference lists.",
+        "Three views of the corpus' reference lists.",
         "<br/>• <b>Bibliographic coupling</b> links two corpus documents that cite the "
         "same works — strength = shared references / √(references of each). It "
         "groups papers that build on the same basis today: research fronts.",
@@ -50,7 +50,13 @@ def networks_guide(cfg) -> dict:
         f"together (works cited by at least {cfg.cocitation.min_ref_freq} "
         "documents) — strength = co-citing documents / √(citations of each). It "
         "reveals the intellectual base the field stands on.",
-        "<br/>In both networks, communities are found with the Leiden algorithm "
+        "<br/>• <b>Direct citation</b> links a corpus document to the corpus "
+        "documents it cites. It has a direction and a date: the "
+        f"<b>historiograph</b> draws the {cfg.citation.top_n} documents the "
+        "corpus cites most along time and topics, and the <b>citation flows</b> "
+        "show which topics draw on which. A document's <b>local citations</b> "
+        "count the corpus documents citing it.",
+        "<br/>In the coupling and co-citation networks, communities are found with the Leiden algorithm "
         "(resolutions swept, the partition with the best modularity kept); "
         "communities too small to report form an unassigned tail. A node's "
         "<b>strength</b> is the sum of its link weights. The layout is "
@@ -194,6 +200,8 @@ def paper_selection_guide(cfg, composite_used: bool) -> dict:
     return _box(
         "A reading list: the papers of each topic most worth reading first.",
         scope, *ranking, reviews,
+        "<br/><b>Cit.</b> counts a paper's citations anywhere; <b>Loc.</b>, when "
+        "shown, the corpus documents citing it — its weight in this field.",
     )
 
 
