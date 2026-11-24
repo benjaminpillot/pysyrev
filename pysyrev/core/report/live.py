@@ -36,7 +36,8 @@ from pysyrev.core.report.html import HTMLReportEngine, _script_json
 #
 # section key (its name under topic_report.sections) -> groups of controls.
 # A control addresses one config field by its dotted path below the section,
-# and says how to edit it:
+# names it for the reader (`label`; the path shows beneath it, as the YAML
+# says it), and says how to edit it:
 #   int / float : a number, within [min, max]; with `optional`, a blank field
 #                 is None (the config's "unset")
 #   bool        : true or false
@@ -48,115 +49,135 @@ from pysyrev.core.report.html import HTMLReportEngine, _script_json
 
 def _edge_controls(panel: str) -> List[dict]:
     return [
-        {"path": f"{panel}.color_by", "kind": "select",
-         "options": ["topic", "community"], "hint": "node colour"},
-        {"path": f"{panel}.backbone_k", "kind": "int", "min": 1, "max": 20,
-         "hint": "strongest links drawn per node"},
-        {"path": f"{panel}.edge_scale", "kind": "select",
-         "options": ["tertile", "linear"], "hint": "edge width scale"},
-        {"path": f"{panel}.edge_width_range", "kind": "range", "min": 0.05,
-         "max": 20, "step": 0.1, "hint": "[min, max] width, px — linear scale only"},
+        {"path": f"{panel}.color_by", "label": "Node colour", "kind": "select",
+         "options": ["topic", "community"], "hint": "what the colour shows"},
+        {"path": f"{panel}.backbone_k", "label": "Links drawn per node", "kind": "int",
+         "min": 1, "max": 20, "hint": "the strongest ones"},
+        {"path": f"{panel}.edge_scale", "label": "Edge width scale", "kind": "select",
+         "options": ["tertile", "linear"]},
+        {"path": f"{panel}.edge_width_range", "label": "Edge width range (px)",
+         "kind": "range", "min": 0.05, "max": 20, "step": 0.1,
+         "hint": "[min, max] — linear scale only"},
     ]
 
 
 CONTROLS: Dict[str, List[dict]] = {
     "topics": [
         {"title": "Representative documents", "controls": [
-            {"path": "n_repr_docs_per_topic", "kind": "int", "min": 1, "max": 1000,
-             "hint": "documents listed per topic"},
+            {"path": "n_repr_docs_per_topic", "label": "Documents per topic",
+             "kind": "int", "min": 1, "max": 1000},
         ]},
     ],
     "actors": [
-        {"title": "Rankings", "controls": [
-            {"path": "levels", "kind": "multi",
-             "options": ["country", "institution", "author"], "hint": "levels shown"},
-            {"path": "top_n", "kind": "int", "min": 1, "max": 500,
-             "hint": "actors per ranking"},
-            {"path": "sort_by", "kind": "select",
-             "options": ["papers", "fractional", "citations"], "hint": "ranking criterion"},
+        {"title": "Actor rankings", "controls": [
+            {"path": "levels", "label": "Levels shown", "kind": "multi",
+             "options": ["country", "institution", "author"]},
+            {"path": "top_n", "label": "Actors per ranking", "kind": "int",
+             "min": 1, "max": 500},
+            {"path": "sort_by", "label": "Rank by", "kind": "select",
+             "options": ["papers", "fractional", "citations"]},
         ]},
-        {"title": "Collaboration network", "controls": [
-            {"path": "network.size_by", "kind": "select",
+        {"title": "Collaboration networks", "controls": [
+            {"path": "network.size_by", "label": "Node size", "kind": "select",
              "options": ["citations", "papers", "fractional"], "hint": "node area"},
-            {"path": "network.size_range", "kind": "range", "min": 1, "max": 150,
-             "step": 1, "hint": "[min, max] node diameter, px"},
-            {"path": "network.edge_width_by", "kind": "select",
-             "options": ["count", "weight"], "hint": "edge width"},
-            {"path": "network.edge_width_range", "kind": "range", "min": 0.05,
-             "max": 30, "step": 0.1, "hint": "[min, max] edge width, px"},
-            {"path": "network.backbone_k", "kind": "int", "min": 1, "max": 20,
-             "hint": "strongest links drawn per node"},
-            {"path": "network.n_labels", "kind": "int", "min": 0, "max": 500,
-             "hint": "largest nodes named"},
-            {"path": "network.node_opacity", "kind": "float", "min": 0.05, "max": 1,
-             "step": 0.05, "hint": "1 hides the edges under the nodes"},
+            {"path": "network.size_range", "label": "Node diameter range (px)",
+             "kind": "range", "min": 1, "max": 150, "step": 1, "hint": "[min, max]"},
+            {"path": "network.edge_width_by", "label": "Edge width", "kind": "select",
+             "options": ["count", "weight"]},
+            {"path": "network.edge_width_range", "label": "Edge width range (px)",
+             "kind": "range", "min": 0.05, "max": 30, "step": 0.1, "hint": "[min, max]"},
+            {"path": "network.backbone_k", "label": "Links drawn per node", "kind": "int",
+             "min": 1, "max": 20, "hint": "the strongest ones"},
+            {"path": "network.n_labels", "label": "Named nodes", "kind": "int",
+             "min": 0, "max": 500, "hint": "the largest ones"},
+            {"path": "network.node_opacity", "label": "Node opacity", "kind": "float",
+             "min": 0.05, "max": 1, "step": 0.05, "hint": "1 hides the edges under the nodes"},
         ]},
     ],
     "bib_network": [
         {"title": "Bibliographic coupling", "controls": _edge_controls("coupling")},
         {"title": "Co-citation", "controls": _edge_controls("cocitation")},
-        {"title": "Direct citation", "controls": [
-            {"path": "citation.top_n", "kind": "int", "min": 1, "max": 2000,
-             "hint": "most locally cited documents drawn"},
-            {"path": "citation.n_labels", "kind": "int", "min": 0, "max": 2000,
-             "hint": "of which named"},
-            {"path": "citation.main_path", "kind": "bool",
-             "hint": "main path panel"},
-            {"path": "citation.key_routes", "kind": "int", "min": 0, "max": 100,
-             "hint": "key routes added to the global main path"},
+        {"title": "Citation historiograph", "controls": [
+            {"path": "citation.top_n", "label": "Documents drawn", "kind": "int",
+             "min": 1, "max": 2000, "hint": "the most locally cited"},
+            {"path": "citation.n_labels", "label": "Named documents", "kind": "int",
+             "min": 0, "max": 2000, "hint": "of those drawn"},
         ]},
-        {"title": "Connectivity", "controls": [
-            {"path": "connectivity.min_support", "kind": "int", "min": 1, "max": 100000,
-             "hint": "observations needed to report an internal ratio"},
+        {"title": "Citation main path", "controls": [
+            {"path": "citation.main_path", "label": "Show main path", "kind": "bool"},
+            {"path": "citation.key_routes", "label": "Key routes", "kind": "int",
+             "min": 0, "max": 100, "hint": "added to the global main path"},
+        ]},
+        {"title": "Connectivity and citation flows", "controls": [
+            {"path": "connectivity.min_support", "label": "Minimum support", "kind": "int",
+             "min": 1, "max": 100000,
+             "hint": "exchanges below which a ratio or a role is not reported"},
         ]},
     ],
     "paper_selection": [
         {"title": "Reading budget", "controls": [
-            {"path": "min_year", "kind": "int", "min": 1000, "max": 3000,
-             "hint": "oldest publication year eligible"},
-            {"path": "budget", "kind": "int", "min": 1, "max": 100000, "optional": True,
+            {"path": "min_year", "label": "Earliest year", "kind": "int",
+             "min": 1000, "max": 3000, "hint": "oldest publication year eligible"},
+            {"path": "budget", "label": "Total papers", "kind": "int", "min": 1,
+             "max": 100000, "optional": True,
              "hint": "papers to read in all; blank = a share of each topic"},
-            {"path": "allocation", "kind": "select", "options": ["sqrt", "linear"],
-             "hint": "how the budget follows the topics' sizes"},
-            {"path": "min_per_topic", "kind": "int", "min": 0, "max": 10000,
-             "hint": "floor per topic, kept past the budget"},
-            {"path": "max_per_topic", "kind": "int", "min": 1, "max": 100000,
-             "optional": True, "hint": "ceiling per topic; blank = none"},
-            {"path": "proportion_per_topic", "kind": "float", "min": 0.001, "max": 1,
-             "step": 0.01, "hint": "share of each topic — only without a budget"},
+            {"path": "allocation", "label": "Allocation across topics", "kind": "select",
+             "options": ["sqrt", "linear"], "hint": "how the budget follows topic sizes"},
+            {"path": "min_per_topic", "label": "Minimum per topic", "kind": "int",
+             "min": 0, "max": 10000, "hint": "kept past the budget"},
+            {"path": "max_per_topic", "label": "Maximum per topic", "kind": "int",
+             "min": 1, "max": 100000, "optional": True, "hint": "blank = none"},
+            {"path": "proportion_per_topic", "label": "Share per topic", "kind": "float",
+             "min": 0.001, "max": 1, "step": 0.01, "hint": "only without a budget"},
         ]},
         {"title": "Ranking", "controls": [
-            {"path": "selection_by", "kind": "select",
+            {"path": "selection_by", "label": "Rank papers by", "kind": "select",
              "options": ["citations", "random", "coupling", "co_citation", "composite"],
-             "hint": "how papers are ranked within a topic"},
+             "hint": "within each topic"},
         ]},
         {"title": "Three-axis score", "controls": [
-            {"path": "composite.local_weight", "kind": "float", "min": 0, "max": 1,
-             "step": 0.05, "hint": "share of relevance from local citations"},
-            {"path": "composite.relevance_mode", "kind": "select",
-             "options": ["blend", "cpy"], "hint": "citations per year, with or without raw"},
-            {"path": "composite.aggregate", "kind": "select",
-             "options": ["mean", "gmean", "chebyshev"], "hint": "how the axes combine"},
-            {"path": "composite.weights", "kind": "weights", "size": 3, "min": 0,
-             "max": 100, "step": 0.1, "optional": True,
+            {"path": "composite.local_weight", "label": "Weight of local citations",
+             "kind": "float", "min": 0, "max": 1, "step": 0.05,
+             "hint": "share of the relevance axis"},
+            {"path": "composite.relevance_mode", "label": "Relevance measure",
+             "kind": "select", "options": ["blend", "cpy"]},
+            {"path": "composite.aggregate", "label": "Axis aggregation", "kind": "select",
+             "options": ["mean", "gmean", "chebyshev"]},
+            {"path": "composite.weights", "label": "Axis weights", "kind": "weights",
+             "size": 3, "min": 0, "max": 100, "step": 0.1, "optional": True,
              "hint": "centrality, typicality, relevance; blank = equal"},
-            {"path": "composite.drop_current_year", "kind": "bool",
-             "hint": "leave the running year out of citations per year"},
-            {"path": "composite.split_current_year", "kind": "bool",
-             "hint": "current-year papers in their own table"},
+            {"path": "composite.drop_current_year",
+             "label": "Exclude current year from citations/year", "kind": "bool"},
+            {"path": "composite.split_current_year",
+             "label": "Separate current-year papers", "kind": "bool",
+             "hint": "in their own table"},
         ]},
         {"title": "Reviews", "controls": [
-            {"path": "review.enabled", "kind": "bool", "hint": "add the reviews"},
-            {"path": "review.detect", "kind": "select",
-             "options": ["type", "title", "type_or_title"], "hint": "how a review is recognised"},
-            {"path": "review.max_reviews_per_topic", "kind": "int", "min": 1, "max": 1000,
-             "hint": "reviews kept per topic"},
-            {"path": "review.recent_years", "kind": "int", "min": 0, "max": 100,
+            {"path": "review.enabled", "label": "Include reviews", "kind": "bool"},
+            {"path": "review.detect", "label": "Review detection", "kind": "select",
+             "options": ["type", "title", "type_or_title"]},
+            {"path": "review.max_reviews_per_topic", "label": "Reviews per topic",
+             "kind": "int", "min": 1, "max": 1000},
+            {"path": "review.recent_years", "label": "Recent window (years)",
+             "kind": "int", "min": 0, "max": 100,
              "hint": "recent reviews kept whatever their citations"},
-            {"path": "review.max_recent_reviews", "kind": "int", "min": 1, "max": 1000,
-             "hint": "cap on those recent reviews"},
+            {"path": "review.max_recent_reviews", "label": "Max recent reviews",
+             "kind": "int", "min": 1, "max": 1000},
         ]},
     ],
+}
+
+# How an option reads in the panel; the YAML keeps the value itself.
+OPTION_LABELS: Dict[str, str] = {
+    "sqrt": "square root",
+    "tertile": "tertiles",
+    "cpy": "citations per year",
+    "blend": "citations per year + raw",
+    "gmean": "geometric mean",
+    "chebyshev": "maximin (Chebyshev)",
+    "co_citation": "co-citation",
+    "composite": "three-axis score",
+    "type_or_title": "type or title",
 }
 
 
@@ -293,6 +314,9 @@ class LiveReport:
         for key in self.keys:
             groups = copy.deepcopy(CONTROLS[key])
             for control in (c for g in groups for c in g["controls"]):
+                if "options" in control:
+                    control["option_labels"] = [OPTION_LABELS.get(o, o)
+                                                for o in control["options"]]
                 control["value"] = _get(self.config[key], control["path"])
                 control["default"] = _get(self.original[key], control["path"])
             out[key] = groups
@@ -467,8 +491,11 @@ _LIVE_CSS = """
 .settings-none { color: var(--muted); margin-top: 14px; }
 .settings .control { margin: 0 0 11px; }
 .settings .control > label, .settings .control > .name {
+  display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 2px;
+}
+.settings .control .path {
   display: block; font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 12px; font-weight: 600; margin-bottom: 2px;
+  font-size: 10.5px; font-weight: 400; color: var(--muted);
 }
 .settings .control.changed > label, .settings .control.changed > .name { color: var(--link); }
 .settings .hint { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
@@ -532,7 +559,10 @@ _LIVE_JS = """
     var box = el('div', 'control'), read, write;
     var grouped = c.kind === 'multi' || c.kind === 'range' || c.kind === 'weights' ||
                   c.kind === 'bool';
-    box.appendChild(el(grouped ? 'div' : 'label', grouped ? 'name' : '', c.path));
+    var name = el(grouped ? 'div' : 'label', grouped ? 'name' : '', c.label || c.path);
+    if (c.label) { name.appendChild(el('span', 'path', c.path)); }
+    box.appendChild(name);
+    function optionText(o, k) { return c.option_labels ? c.option_labels[k] : o; }
     if (c.kind === 'bool') {
       var l = el('label', 'switch'), cb = el('input');
       cb.type = 'checkbox';
@@ -552,16 +582,18 @@ _LIVE_JS = """
       write = function (v) { ws.forEach(function (i, k) { i.value = v === null ? '' : v[k]; }); };
     } else if (c.kind === 'select') {
       var s = el('select');
-      c.options.forEach(function (o) { var op = el('option', '', o); op.value = o; s.appendChild(op); });
+      c.options.forEach(function (o, k) {
+        var op = el('option', '', optionText(o, k)); op.value = o; s.appendChild(op);
+      });
       box.appendChild(s);
       read = function () { return s.value; };
       write = function (v) { s.value = v; };
     } else if (c.kind === 'multi') {
       var checks = el('div', 'checks'), inputs = [];
-      c.options.forEach(function (o) {
+      c.options.forEach(function (o, k) {
         var l = el('label'), i = el('input');
         i.type = 'checkbox'; i.value = o;
-        l.appendChild(i); l.appendChild(document.createTextNode(' ' + o));
+        l.appendChild(i); l.appendChild(document.createTextNode(' ' + optionText(o, k)));
         checks.appendChild(l); inputs.push(i);
       });
       box.appendChild(checks);

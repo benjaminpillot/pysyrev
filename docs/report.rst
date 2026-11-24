@@ -189,7 +189,8 @@ defaults, in the :doc:`configuration reference <configuration>`.
      - Main path panel on/off; key routes added to the global main path
    * -
      - ``connectivity.min_support``
-     - Observations needed before an internal ratio is reported
+     - Exchanges needed before a connectivity ratio or a citation-flow role
+       is reported
    * - ``paper_selection``
      - ``min_year``, ``budget``, ``allocation``, ``min_per_topic``,
        ``max_per_topic``, ``proportion_per_topic``

@@ -58,6 +58,20 @@ class TestControls:
         for path, value in values.items():
             assert live_mod._get(applied, path) == value
 
+    def test_every_control_has_a_label(self):
+        for groups in CONTROLS.values():
+            for c in (c for g in groups for c in g["controls"]):
+                assert c.get("label"), c["path"]
+
+    def test_options_carry_their_labels(self, live):
+        sort_by = next(c for g in live.controls()["actors"] for c in g["controls"]
+                       if c["path"] == "sort_by")
+        assert len(sort_by["option_labels"]) == len(sort_by["options"])
+        sel = next(c for g in CONTROLS["paper_selection"] for c in g["controls"]
+                   if c["path"] == "selection_by")
+        assert live_mod.OPTION_LABELS["composite"] == "three-axis score"
+        assert "composite" in sel["options"]          # the YAML keeps the value
+
 
 class TestApply:
     def test_sets_nested_fields_on_a_copy(self):
