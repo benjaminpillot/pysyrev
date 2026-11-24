@@ -10,8 +10,8 @@ time. Three readings of it are offered here:
   **local citations** (how often the corpus cites it) and local references (how
   many corpus documents it cites).
 * :func:`citation_flows` — the group × group matrix of citation counts, rows
-  citing and columns cited, scored against a null that keeps each group's
-  totals: which topics, or which coupling communities, draw on which.
+  citing and columns cited, scored against a quasi-independence null: which
+  topics, or which coupling communities, draw on which.
 * :func:`flow_profiles` — per group, the citations kept inside it, given to the
   other groups and received from them.
 * :func:`main_path` — the search path count of each link and the main path(s):
@@ -101,15 +101,36 @@ def build_citation(df, ref_col: str = REFS) -> CitationResult:
     return CitationResult(node_ids=node_ids, edges=arr)
 
 
+def quasi_independence(C: np.ndarray, max_iter: int = 1000,
+                       tol: float = 1e-10) -> np.ndarray:
+    """Expected off-diagonal counts of *C* under quasi-independence.
+
+    ``E[a, b] = alpha_a * beta_b`` off the diagonal, 0 on it, fitted by
+    iterative proportional fitting to the off-diagonal row and column totals
+    of *C*. The diagonal plays no part.
+    """
+    C = np.asarray(C, dtype=float)
+    off = C * (1 - np.eye(len(C)))
+    given, received = off.sum(axis=1), off.sum(axis=0)
+    E = 1 - np.eye(len(C))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for _ in range(max_iter):
+            rs = E.sum(axis=1)
+            E = E * np.where(rs > 0, given / rs, 0.0)[:, None]
+            cs = E.sum(axis=0)
+            E = E * np.where(cs > 0, received / cs, 0.0)[None, :]
+            if np.abs(E.sum(axis=1) - given).max() <= tol * max(1.0, given.max()):
+                break
+    return E
+
+
 def citation_flows(result: CitationResult, groups: Sequence[int]):
     """Citations between groups of documents: counts and observed / expected.
 
-    *groups* gives each node's group — a topic, a coupling community — with
-    ``-1`` for none (left out). Returns ``(C, R, ids)``: ``C[a, b]`` counts the
-    citations from group ``ids[a]`` to group ``ids[b]``; ``R`` divides it by
-    ``out_a * in_b / total``, what the count would be if every group kept its
-    totals but cited at random. ``1.0`` is the expected level. The matrix is
-    not symmetric: rows cite, columns are cited.
+    *groups* gives each node's group, ``-1`` for none (left out). Returns
+    ``(C, R, ids)``: ``C[a, b]`` counts the citations from group ``ids[a]`` to
+    group ``ids[b]``; ``R = C / quasi_independence(C)``, NaN on the diagonal
+    and where nothing is expected. Rows cite, columns are cited.
     """
     groups = np.asarray(groups)
     ids = sorted(int(g) for g in set(groups.tolist()) if g >= 0)
@@ -119,11 +140,10 @@ def citation_flows(result: CitationResult, groups: Sequence[int]):
         ga, gb = int(groups[a]), int(groups[b])
         if ga in pos and gb in pos:
             C[pos[ga], pos[gb]] += 1
-    total = C.sum()
-    E = (np.outer(C.sum(axis=1), C.sum(axis=0)) / total if total
-         else np.zeros_like(C))
+    E = quasi_independence(C)
     with np.errstate(divide="ignore", invalid="ignore"):
-        R = np.where(E > 0, C / E, 0.0)
+        R = np.where(E > 0, C / E, np.nan)
+    np.fill_diagonal(R, np.nan)
     return C, R, ids
 
 

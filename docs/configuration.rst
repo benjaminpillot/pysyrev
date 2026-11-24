@@ -1362,14 +1362,13 @@ not here.
          and topic, with the citations between them), the **main path** (the
          chains of citations the field's lineage runs through) and the
          **citation flows**, between topics and between coupling communities:
-         a group × group matrix of citations scored as observed / expected,
-         rows citing and columns cited, with each group's citations kept, given
+         a group × group matrix of citations, rows citing and columns cited,
+         scored as observed / expected against a quasi-independence null that
+         keeps the citations each group gives to and receives from the others
+         (the diagonal is left out), with each group's citations kept, given
          and received, its median year and its role (source, importer,
          two-way).  A group exchanging fewer than ``connectivity.min_support``
-         citations with the others gets no role.  Between coupling communities
-         the diagonal is high by construction — a document citing another
-         usually shares references with it — so the off-diagonal cells are the
-         measurement.
+         citations with the others gets no role.
          Each document's *local citations* — the corpus documents citing it —
          also appear in the paper selection, and weigh in its relevance axis
          (``paper_selection.composite.local_weight``).

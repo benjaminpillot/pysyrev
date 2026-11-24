@@ -1108,11 +1108,9 @@ _FLOW_UNITS = {
         unit="community", units="communities",
         title="Citation flows between coupling communities",
         prefix="citation_flows_communities",
-        note=(" Coupling communities are built from shared references, and a "
-              "document citing another usually shares references with it: the "
-              "diagonal is high by construction. The off-diagonal cells and the "
-              "balance are the measurement here — which lines of work build on "
-              "which.")),
+        note=(" Between coupling communities the internal citations are high "
+              "by construction (a document citing another usually shares "
+              "references with it).")),
 }
 
 
@@ -1146,17 +1144,19 @@ def _citation_flow_subsection(result, groups, group_labels, years, export_to,
                      f"{p['balance']:+.2f}", p["role"]])
     blocks = [
         {"type": "paragraph", "text": (
-            f"Each cell counts the citations from the documents of a {w['unit']} "
-            "(row) to those of another (column), as <b>observed / expected</b>: "
-            f"the count divided by what it would be if every {w['unit']} kept its "
-            "totals — citations given and received — but cited at random. "
-            "<b>1.00</b> is the expected level. The matrix is not symmetric: a "
-            f"row much above 1 in a column means that {w['unit']} draws on the "
-            f"other, not the reverse. The diagonal is each {w['unit']} citing "
-            f"itself.{w['note']}")},
+            f"Each cell counts the citations from a {w['unit']} (row) to another "
+            "(column), as <b>observed / expected</b>: the expected count keeps "
+            f"the citations each {w['unit']} gives to and receives from the "
+            "others (quasi-independence). <b>1.00</b> is the expected level; "
+            f"above 1, the row {w['unit']} draws on the column one more than "
+            "their totals predict. Internal citations are left out of the "
+            f"matrix and read in the table (Kept, Self share).{w['note']}"
+            + (f" With only {len(ids)} {w['units']}, the null leaves little "
+               "room: read the balance instead." if len(ids) <= 3 else ""))},
         {"type": "plotly", "figure": fig,
          "caption": ("Rows cite, columns are cited; colour runs on log₁₀ of the "
-                     "ratio, darker = more citations than expected."),
+                     "ratio, darker = more citations than expected; the "
+                     "diagonal is blank."),
          "filename_prefix": w["prefix"]},
         {"type": "table",
          "title": f"Citations kept, given and received per {w['unit']}",

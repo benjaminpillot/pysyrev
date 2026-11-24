@@ -7,7 +7,7 @@ import pytest
 from pysyrev.core.config import BibNetworkSectionConfig, PaperSelectionConfig
 from pysyrev.core.networks import (
     CitationResult, build_citation, flow_profiles, historiograph_nodes,
-    main_path, citation_flows,
+    main_path, citation_flows, quasi_independence,
 )
 
 
@@ -63,7 +63,8 @@ class TestTopicFlows:
         C, R, ids = citation_flows(r, [0, 0, 1, 1])
         assert ids == [0, 1]
         assert C.tolist() == [[1, 0], [3, 0]]          # topic 1 cites topic 0, never back
-        assert R[1, 0] > 0 and R[0, 1] == 0
+        assert R[1, 0] == pytest.approx(1.0)              # 2 groups: saturated
+        assert np.isnan(R[0, 1]) and np.isnan(np.diag(R)).all()
 
     def test_nodes_without_topic_are_left_out(self):
         r = CitationResult(node_ids=list("abc"), edges=np.array([[1, 0], [2, 0]]))
@@ -75,9 +76,22 @@ class TestTopicFlows:
         edges = rng.integers(0, 30, size=(200, 2))
         edges = edges[edges[:, 0] != edges[:, 1]]
         r = CitationResult(node_ids=list(range(30)), edges=edges)
-        C, R, _ = citation_flows(r, [i % 3 for i in range(30)])
-        E = np.outer(C.sum(1), C.sum(0)) / C.sum()
-        assert np.allclose(R * E, C)
+        C, R, _ = citation_flows(r, [i % 4 for i in range(30)])
+        E = quasi_independence(C)
+        off = C * (1 - np.eye(4))
+        assert np.allclose(np.diag(E), 0)
+        assert np.allclose(E.sum(1), off.sum(1)) and np.allclose(E.sum(0), off.sum(0))
+        mask = ~np.eye(4, dtype=bool)
+        assert np.allclose((R * E)[mask], C[mask])
+
+    def test_self_citation_does_not_deflate_the_flows(self):
+        # Heavy internal citation, uniform flows between groups: every
+        # off-diagonal ratio stays at 1 (the full-table null put them all below).
+        C = np.full((4, 4), 5.0)
+        np.fill_diagonal(C, 100.0)
+        E = quasi_independence(C)
+        mask = ~np.eye(4, dtype=bool)
+        assert np.allclose(C[mask] / E[mask], 1.0)
 
     def test_roles(self):
         C = np.array([[5, 0, 1],

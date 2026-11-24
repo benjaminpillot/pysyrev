@@ -39,6 +39,7 @@ from pysyrev.core.networks.citation import (
     historiograph_nodes,
     main_path,
     citation_flows,
+    quasi_independence,
 )
 from pysyrev.core.networks.collaboration import (
     actor_frame,
@@ -80,6 +81,7 @@ __all__ = [
     "CitationResult",
     "build_citation",
     "citation_flows",
+    "quasi_independence",
     "flow_profiles",
     "historiograph_nodes",
     "MainPathResult",
