@@ -372,6 +372,10 @@ class PlotlyAssetManager:
                       width: int = 1200, height: int = 700, scale: int = 2) -> str:
         self.counter += 1
         output_path = self.temp_dir / f"{filename_prefix}_{self.counter}.png"
+        if fig.layout.updatemenus:          # buttons do nothing on paper
+            import plotly.graph_objects as go
+            fig = go.Figure(fig)
+            fig.layout.updatemenus = []
         fig.write_image(str(output_path), width=width, height=height, scale=scale)
         return str(output_path)
 

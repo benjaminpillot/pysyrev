@@ -16,7 +16,10 @@ import numpy as np
 import pandas as pd
 
 from pysyrev.core.actors import ACTORS, level_entities
-from pysyrev.core.report.sections.networks import _export_network_html
+from pysyrev.core.bib import ID
+from pysyrev.core.report.sections.common import _topic_label
+from pysyrev.core.report.sections.networks import (_export_network_html,
+                                                   _topic_of_nodes)
 
 _LEVEL_TITLES = {"country": "Countries", "institution": "Institutions", "author": "Authors"}
 _LEVEL_NOUNS = {"country": "country", "institution": "institution", "author": "author"}
@@ -149,7 +152,11 @@ def _collaboration(df, level, net, cache):
     return cache[key]
 
 
-def _network_blocks(df, level, cfg, export_to, network_cache=None):
+def _network_blocks(df, level, cfg, export_to, network_cache=None,
+                    topic_info=None):
+    """The collaboration network of *level*. *topic_info*, a
+    ``(dominant topic by actor key, topic names)`` pair, colours the nodes by
+    topic when ``network.color_by`` asks for it."""
     from pysyrev.core.networks import plot_network, backbone_edges
 
     net = cfg.network
@@ -170,6 +177,9 @@ def _network_blocks(df, level, cfg, export_to, network_cache=None):
     # Name the largest nodes — the ones the eye goes to first.
     top = set(np.argsort(-size)[:net.n_labels].tolist())
     node_text = [names[i][:28] if i in top else "" for i in range(result.n_nodes)]
+    dominant, topic_names = topic_info or ({}, {})
+    by_topic = net.color_by == "topic" and bool(dominant)
+    node_topics = np.array([int(dominant.get(k, -1)) for k in result.node_ids])
     hover = []
     for i, k in enumerate(result.node_ids):
         m = meta.get(k, {})
@@ -179,7 +189,9 @@ def _network_blocks(df, level, cfg, export_to, network_cache=None):
             + (f"Country: {m.get('country')}<br>" if m.get("country") else "")
             + f"Papers: {int(papers[i])} (fractional {float(m.get('fractional') or 0):.1f})<br>"
             f"Citations: {int(m.get('citations') or 0)}<br>"
-            f"Community: {'C%d' % comm if comm >= 0 else 'tail'}")
+            f"Community: {'C%d' % comm if comm >= 0 else 'tail'}"
+            + (f"<br>Main topic: {topic_names.get(int(node_topics[i]), '—')}"
+               if dominant else ""))
     counts = result.counts
 
     def _edge_hover(a, b, w):
@@ -188,6 +200,8 @@ def _network_blocks(df, level, cfg, export_to, network_cache=None):
                 f"{net.normalize.capitalize()} strength: {w:.3g}")
 
     fig = plot_network(result.coords, result.labels, result.W, k=net.backbone_k,
+                       color_by=node_topics if by_topic else None,
+                       color_labels=topic_names if by_topic else None,
                        edge_hover=_edge_hover, node_opacity=net.node_opacity,
                        hover_text=hover, size_by=size, node_text=node_text,
                        size_scale="sqrt", size_range=tuple(net.size_range),
@@ -228,7 +242,8 @@ def _network_blocks(df, level, cfg, export_to, network_cache=None):
         "caption": (f"Two {_PLURAL[level]} are linked when they sign papers together; "
                     f"layout, communities and the {net.backbone_k} links drawn per node "
                     f"follow the {net.normalize}-normalised link strength. Colour is the "
-                    f"Leiden community, node area is proportional to "
+                    + ("dominant topic (the topic of most of its papers)" if by_topic
+                       else "Leiden community") + ", node area is proportional to "
                     f"{_SIZE_TEXT[net.size_by]} (the {net.n_labels} largest are named), "
                     f"and edge width grows with the square root of "
                     f"{_EDGE_TEXT[net.edge_width_by].format(norm=net.normalize)}. "
@@ -240,28 +255,212 @@ def _network_blocks(df, level, cfg, export_to, network_cache=None):
     return blocks
 
 
+_METRIC_TEXT = {
+    "specialization": "specialization",
+    "profile": "share of the row's papers",
+    "topic_share": "share of the topic's papers",
+}
+
+
+def _short(text, n=32) -> str:
+    text = str(text)
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
+def _communities(df, level, cfg, network_cache):
+    """Actor key → collaboration community (the tail left out); ``{}`` when
+    the network cannot be built."""
+    try:
+        result = _collaboration(df, level, cfg.network, network_cache)
+    except Exception:
+        return {}
+    return {k: int(c) for k, c in zip(result.node_ids, np.asarray(result.labels))
+            if int(c) >= 0}
+
+
+def _topic_blocks(df, level, cfg, at, doc_topics, communities, topic_names):
+    """Actors × topics at *level*: the actor heatmap, the collaboration
+    communities × topics with their table ("schools"), the leading actors of
+    each topic. *at* is the level's :class:`ActorTopics`, *doc_topics* the
+    topic of each row of *df*."""
+    from pysyrev.core.networks import group_topics
+    from pysyrev.core.report.figures import plot_actor_topic_matrix
+
+    tc = cfg.topics
+    plural, noun = _PLURAL[level], _LEVEL_NOUNS[level]
+    blocks = []
+
+    def _matrix(sub, labels, row_title, prefix, caption):
+        cols = [j for j in range(len(sub.topics)) if sub.counts[:, j].sum() > 0]
+        readings = {k: getattr(sub, k)()[:, cols]
+                    for k in ("specialization", "profile", "topic_share")}
+        fig = plot_actor_topic_matrix(
+            sub.counts[:, cols], readings, labels,
+            [_short(topic_names.get(sub.topics[j], sub.topics[j]), 30) for j in cols],
+            metric=tc.metric, row_title=row_title)
+        return {"type": "plotly", "figure": fig, "filename_prefix": prefix,
+                "caption": caption}
+
+    # 1. The most active actors, grouped by collaboration community.
+    eligible = [i for i in range(len(at.keys)) if at.row_papers[i] >= tc.min_papers]
+    rows = eligible[:tc.max_actors]
+    if rows:
+        dom = {i: int(np.argmax(at.counts[i])) for i in rows}
+        far = 10 ** 9
+        rows.sort(key=lambda i: (communities.get(at.keys[i], far), dom[i],
+                                 -at.row_papers[i]))
+        sub = at.subset(rows)
+        labels = [_short(n or k) + (f" · C{communities[k]}" if k in communities else "")
+                  for k, n in zip(sub.keys, sub.names)]
+        blocks.append({"type": "paragraph", "text": (
+            f"The {len(rows)} {plural} with the most papers in a topic (at least "
+            f"{tc.min_papers}), grouped by collaboration community (· C<i>n</i>), "
+            f"against the topics. A paper counts once for each of its {plural}; "
+            "topic outliers are left out. <b>Specialization</b> = the share of the "
+            f"{noun}'s papers in the topic / the topic's share of all papers: "
+            "1× is the corpus average, whatever the sizes. The buttons switch to "
+            f"the <b>{noun}'s profile</b> (its papers across the topics) or its "
+            "<b>share of the topic</b> (the topic's papers it signs). Cells give "
+            "the papers; the hover gives every reading.")})
+        blocks.append(_matrix(
+            sub, labels, _LEVEL_TITLES[level], f"actors_{level}_topics",
+            f"{_LEVEL_TITLES[level]} × topics, coloured by "
+            f"{_METRIC_TEXT[tc.metric]}; cells count papers."))
+
+    # 2. Schools: collaboration communities × topics.
+    if communities:
+        members = {}
+        for i, k in enumerate(at.keys):
+            if k in communities:
+                members.setdefault(communities[k], []).append(i)
+        for c in communities.values():
+            members.setdefault(c, [])
+        heads = {c: [_short(at.names[i] or at.keys[i], 24)
+                     for i in sorted(idx, key=lambda i: -at.row_papers[i])[:4]]
+                 for c, idx in members.items()}
+        names = {c: f"C{c} · " + ", ".join(heads[c][:2]) if heads[c] else f"C{c}"
+                 for c in members}
+        gt = group_topics(df, level, doc_topics, communities, names)
+        if gt is not None and len(gt.keys) >= 2:
+            order = sorted(range(len(gt.keys)), key=lambda i: gt.keys[i])
+            gt = gt.subset(order)
+            blocks.append({"type": "paragraph", "text": (
+                f"<b>Schools</b>: the communities of the {noun} collaboration "
+                "network against the topics — a school is a community that works "
+                "together <i>and</i> on the same topics. A paper counts once per "
+                "community, however many of its members sign it.")})
+            blocks.append(_matrix(
+                gt, [_short(n, 40) for n in gt.names], "Collaboration community",
+                f"actors_{level}_schools",
+                f"Collaboration communities × topics, coloured by "
+                f"{_METRIC_TEXT[tc.metric]}; cells count papers."))
+            P, focus = gt.profile(), gt.focus()
+            table = []
+            for i, c in enumerate(gt.keys):
+                top = np.argsort(-P[i], kind="stable")[:2]
+                tops = [f"{_short(topic_names.get(gt.topics[j], gt.topics[j]), 28)} "
+                        f"({P[i, j]:.0%})" for j in top if P[i, j] > 0]
+                table.append([f"C{c}", str(len(members.get(c, []))),
+                              str(int(gt.row_papers[i])), ", ".join(heads[c]) or "—",
+                              tops[0] if tops else "—", tops[1] if len(tops) > 1 else "—",
+                              f"{focus[i]:.2f}"])
+            blocks.append({
+                "type": "table", "title": f"Schools — {noun} collaboration communities",
+                "headers": ["Community", "Members", "Papers", "Main members",
+                            "Main topic", "Second topic", "Focus"],
+                "rows": table, "col_widths": [1.6, 1.6, 1.4, 4.6, 3.3, 3.3, 1.2]})
+            blocks.append({"type": "paragraph", "text": (
+                "<b>Members</b> counts the community's " + plural + " in the "
+                "network; <b>Papers</b> its papers with a topic; the topics come "
+                "with their share of those papers. <b>Focus</b> = 1 − the "
+                "normalised entropy of that distribution: 1 for a single topic, "
+                "0 for papers spread evenly over all of them.")})
+
+    # 3. The leading actors of each topic.
+    share = at.topic_share()
+    table = []
+    for j, t in enumerate(at.topics):
+        order = [i for i in np.argsort(-at.counts[:, j], kind="stable")[:tc.leading_per_topic]
+                 if at.counts[i, j] > 0]
+        if not order:
+            continue
+        table.append([_short(topic_names.get(t, t), 40), str(int(at.topic_papers[j])),
+                      "; ".join(f"{_short(at.names[i] or at.keys[i], 30)} "
+                                f"({int(at.counts[i, j])} · {share[i, j]:.0%})"
+                                for i in order)])
+    if table:
+        blocks.append({
+            "type": "table",
+            "title": f"Leading {plural} per topic (papers · share of the topic)",
+            "headers": ["Topic", "Papers", f"Leading {plural}"],
+            "rows": table, "col_widths": [4.2, 1.4, 11.4]})
+    return blocks
+
+
+def _level_topics(df, level, doc_topics, cache):
+    """The level's :class:`ActorTopics`, computed once when a *cache* is kept."""
+    from pysyrev.core.networks import actor_topics
+
+    if cache is None:
+        return actor_topics(df, level, doc_topics)
+    key = ("topics", level)
+    if key not in cache:
+        cache[key] = actor_topics(df, level, doc_topics)
+    return cache[key]
+
+
 def _build_actors_section(df, section_cfg, export_to, section_n,
-                          network_cache=None):
+                          network_cache=None, bertopic_results=None,
+                          topic_labels=None):
     """Section — authors, institutions and countries of the literature.
 
     *df* is the reviewed dataset; returns ``None`` when it has no ``actors``
     column (a corpus built before the column existed) or no actor at all.
     *network_cache*, a dict the caller keeps, spares rebuilding a collaboration
     network when the section is built again with the same network settings.
+    With *bertopic_results*, each level of ``topics.levels`` gets an
+    "<level> and topics" subsection, and the networks can be coloured by topic.
     """
     if df is None or ACTORS not in df.columns or df[ACTORS].isna().all():
         return None
     cfg = section_cfg
     from pysyrev.core.report.sections.guides import actors_guide
-    blocks = [actors_guide(cfg)] + _summary_blocks(df)
-    for level in cfg.levels:
-        sub = []
-        table = _ranking_table(df, level, cfg)
-        if table is None:
-            continue
-        sub.append(table)
-        if cfg.network.enabled:
-            sub.extend(_network_blocks(df, level, cfg, export_to, network_cache))
-        blocks.append({"type": "subsection", "title": _LEVEL_TITLES[level], "blocks": sub})
+
+    tc = cfg.topics
+    doc_topics = None
+    if bertopic_results is not None and ID in df.columns:
+        doc_topics = _topic_of_nodes(df[ID].tolist(), bertopic_results)
+        if not (doc_topics >= 0).any():
+            doc_topics = None
+    topic_names = ({} if doc_topics is None else
+                   {int(t): _topic_label(int(t), topic_labels)
+                    for t in set(doc_topics.tolist()) if t >= 0})
+
+    blocks = [actors_guide(cfg, topics=doc_topics is not None)] + _summary_blocks(df)
+    levels = list(cfg.levels) + [lv for lv in (tc.levels if tc.enabled else [])
+                                 if lv not in cfg.levels]
+    for level in levels:
+        at = (_level_topics(df, level, doc_topics, network_cache)
+              if doc_topics is not None else None)
+        if level in cfg.levels:
+            sub = []
+            table = _ranking_table(df, level, cfg)
+            if table is None:
+                continue
+            sub.append(table)
+            if cfg.network.enabled:
+                info = (at.dominant(), topic_names) if at is not None else None
+                sub.extend(_network_blocks(df, level, cfg, export_to, network_cache,
+                                           topic_info=info))
+            blocks.append({"type": "subsection", "title": _LEVEL_TITLES[level],
+                           "blocks": sub})
+        if tc.enabled and level in tc.levels and at is not None:
+            sub = _topic_blocks(df, level, cfg, at, doc_topics,
+                                _communities(df, level, cfg, network_cache),
+                                topic_names)
+            if sub:
+                blocks.append({"type": "subsection",
+                               "title": f"{_LEVEL_TITLES[level]} and topics",
+                               "blocks": sub})
     return {"title": f"{section_n}. Actors: countries, institutions, authors",
             "blocks": blocks}

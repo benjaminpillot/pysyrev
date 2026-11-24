@@ -1062,9 +1062,15 @@ class ActorNetworkConfig(ConfigField):
     # Node opacity: 1 hides the edges under the nodes; below 1 they show
     # through (Plotly's own default for sized markers is 0.7).
     node_opacity:     float = 1.0
+    # Node colour: its Leiden community, or its dominant topic (the topic of
+    # most of its papers) — whether collaboration follows the topics.
+    color_by:         str   = "community"   # "community" | "topic"
 
     def __post_init__(self):
         super().__post_init__()
+        if self.color_by not in ("community", "topic"):
+            raise ValueError("actors.network.color_by must be 'community' or "
+                             f"'topic', got {self.color_by!r}")
         if not 0 < self.node_opacity <= 1:
             raise ValueError("actors.network.node_opacity must be in (0, 1], "
                              f"got {self.node_opacity!r}")
@@ -1089,6 +1095,37 @@ class ActorNetworkConfig(ConfigField):
 
 
 @dataclass
+class ActorTopicsConfig(ConfigField):
+    """Actors × topics (``…actors.topics``), per level in *levels*.
+
+    The *max_actors* actors with at least *min_papers* papers in a topic, as a
+    heatmap coloured by *metric* (``specialization``: observed / expected,
+    ``profile``: share of the actor's papers, ``topic_share``: share of the
+    topic's papers); the collaboration communities × topics ("schools"); and
+    the *leading_per_topic* first actors of each topic.
+    """
+    enabled:           bool = True
+    levels:            List[str] = field(default_factory=lambda: ["institution", "author"])
+    max_actors:        int  = 30
+    min_papers:        int  = 3
+    metric:            str  = "specialization"  # "specialization" | "profile" | "topic_share"
+    leading_per_topic: int  = 5
+
+    def __post_init__(self):
+        super().__post_init__()
+        bad = [lv for lv in self.levels if lv not in ("author", "institution", "country")]
+        if bad:
+            raise ValueError(f"actors.topics.levels: unknown level(s) {bad}; "
+                             "expected author, institution, country")
+        if self.metric not in ("specialization", "profile", "topic_share"):
+            raise ValueError("actors.topics.metric must be 'specialization', "
+                             f"'profile' or 'topic_share', got {self.metric!r}")
+        if self.max_actors < 1 or self.min_papers < 1 or self.leading_per_topic < 1:
+            raise ValueError("actors.topics needs max_actors, min_papers and "
+                             "leading_per_topic >= 1")
+
+
+@dataclass
 class ActorsSectionConfig(ConfigField):
     """Actors section: who drives the literature (authors, institutions, countries).
 
@@ -1102,10 +1139,12 @@ class ActorsSectionConfig(ConfigField):
     top_n:   int = 15
     sort_by: str = "papers"              # "papers" | "fractional" | "citations"
     network: ActorNetworkConfig = None
+    topics:  ActorTopicsConfig = None
 
     def __post_init__(self):
         super().__post_init__()
         self.network = _with_defaults(ActorNetworkConfig, self.network, 'network')
+        self.topics = _with_defaults(ActorTopicsConfig, self.topics, 'topics')
         bad = [lv for lv in self.levels if lv not in ("author", "institution", "country")]
         if bad:
             raise ValueError(f"actors.levels: unknown level(s) {bad}; "

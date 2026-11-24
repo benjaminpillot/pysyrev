@@ -78,7 +78,7 @@ def networks_guide(cfg) -> dict:
     )
 
 
-def actors_guide(cfg) -> dict:
+def actors_guide(cfg, topics: bool = False) -> dict:
     sort_text = {
         "papers": "the number of papers they sign (full counting: a paper counts "
                   "once for each of its actors)",
@@ -96,12 +96,21 @@ def actors_guide(cfg) -> dict:
         f"at most); node area follows {net.size_by}, edge width the number of "
         "co-signed papers."
         if net.enabled else "")
+    tc = cfg.topics
+    topics_text = (
+        "The <b>… and topics</b> panels cross the actors with the topics: which "
+        "topics each actor works on, who signs each topic, and the "
+        "<b>schools</b> — collaboration communities that also share their "
+        "topics. <b>Specialization</b> compares an actor's share of papers in a "
+        "topic with the topic's share of the corpus (1× = average)."
+        if topics and tc.enabled and tc.levels else "")
     return _box(
         f"Rankings order actors by {sort_text}; the table also gives the other "
         "counts, the share of the papers they sign and their active years. A "
         "country or institution is credited once per paper, however many of its "
         "authors sign it.",
         network_text,
+        topics_text,
     )
 
 

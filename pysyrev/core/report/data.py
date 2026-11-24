@@ -274,7 +274,9 @@ def build_report_data(run_dir: str,
 
     def _actors(cfg, export_to=None, n=n):
         return _build_actors_section(_doc_df, cfg, export_to, n,
-                                     network_cache=_actor_networks)
+                                     network_cache=_actor_networks,
+                                     bertopic_results=bertopic_results,
+                                     topic_labels=topic_labels)
 
     section = _optional_section("actors", _actors, sec.actors, export_to)
     if section is not None:

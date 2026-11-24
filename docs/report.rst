@@ -169,6 +169,13 @@ defaults, in the :doc:`configuration reference <configuration>`.
    * -
      - ``network.node_opacity``
      - Whether edges show through the nodes
+   * -
+     - ``network.color_by``
+     - Nodes coloured by community or by dominant topic
+   * -
+     - ``topics.enabled``, ``topics.levels``, ``topics.metric``,
+       ``topics.max_actors``, ``topics.min_papers``, ``topics.leading_per_topic``
+     - Actors × topics: levels crossed, first reading, actors shown
    * - ``bib_network``
      - ``coupling.color_by``, ``cocitation.color_by``
      - Colour the nodes by topic or by community

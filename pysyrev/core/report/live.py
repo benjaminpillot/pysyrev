@@ -92,6 +92,22 @@ CONTROLS: Dict[str, List[dict]] = {
              "min": 0, "max": 500, "hint": "the largest ones"},
             {"path": "network.node_opacity", "label": "Node opacity", "kind": "float",
              "min": 0.05, "max": 1, "step": 0.05, "hint": "1 hides the edges under the nodes"},
+            {"path": "network.color_by", "label": "Node colour", "kind": "select",
+             "options": ["community", "topic"], "hint": "topic: the actor's dominant one"},
+        ]},
+        {"title": "Actors and topics", "controls": [
+            {"path": "topics.enabled", "label": "Show actors × topics", "kind": "bool"},
+            {"path": "topics.levels", "label": "Levels crossed", "kind": "multi",
+             "options": ["country", "institution", "author"]},
+            {"path": "topics.metric", "label": "Colour shows", "kind": "select",
+             "options": ["specialization", "profile", "topic_share"],
+             "hint": "first reading; the HTML buttons switch"},
+            {"path": "topics.max_actors", "label": "Actors in the matrix", "kind": "int",
+             "min": 1, "max": 300, "hint": "the most active ones"},
+            {"path": "topics.min_papers", "label": "Minimum papers", "kind": "int",
+             "min": 1, "max": 1000, "hint": "with a topic, for the matrix"},
+            {"path": "topics.leading_per_topic", "label": "Leading actors per topic",
+             "kind": "int", "min": 1, "max": 50},
         ]},
     ],
     "bib_network": [
@@ -178,6 +194,8 @@ OPTION_LABELS: Dict[str, str] = {
     "co_citation": "co-citation",
     "composite": "three-axis score",
     "type_or_title": "type or title",
+    "profile": "actor profile",
+    "topic_share": "share of the topic",
 }
 
 

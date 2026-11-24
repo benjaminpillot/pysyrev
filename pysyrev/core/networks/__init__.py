@@ -41,6 +41,11 @@ from pysyrev.core.networks.citation import (
     citation_flows,
     quasi_independence,
 )
+from pysyrev.core.networks.actor_topics import (
+    ActorTopics,
+    actor_topics,
+    group_topics,
+)
 from pysyrev.core.networks.collaboration import (
     actor_frame,
     build_collaboration,
@@ -86,6 +91,9 @@ __all__ = [
     "historiograph_nodes",
     "MainPathResult",
     "main_path",
+    "ActorTopics",
+    "actor_topics",
+    "group_topics",
     "actor_frame",
     "rank_actors",
     "collaboration_matrix",

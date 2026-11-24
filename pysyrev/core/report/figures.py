@@ -221,6 +221,96 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
     )
 
 
+# Below 1× a pale red, above it a blue that deepens: over-representation is
+# what tells a school, under-representation stays visible but quiet.
+_DIVERGING = [[0.0, "#f4a582"], [0.5, "#f7f7f7"], [0.75, "#4393c3"], [1.0, "#053061"]]
+
+_READINGS = {
+    "specialization": ("specialization (obs/exp)", "Specialization"),
+    "profile":        ("share of the row's papers", "Row profile"),
+    "topic_share":    ("share of the topic's papers", "Share of topic"),
+}
+
+
+def plot_actor_topic_matrix(counts: np.ndarray, readings: dict,
+                            row_labels: List[str], col_labels: List[str],
+                            metric: str = "specialization",
+                            row_title: str = "", col_title: str = "Topic"):
+    """Actor (or group) × topic matrix, with a button per reading.
+
+    *counts* are the papers behind each cell, written in it; *readings* maps
+    ``specialization`` / ``profile`` / ``topic_share`` to a matrix of the same
+    shape, *metric* is the one shown first. Specialization runs on a diverging
+    log₁₀ scale centred on 1× (the corpus average: blue above, pale red
+    below); the
+    shares on a linear one. Cells
+    without a paper are gaps. The hover gives every reading; the buttons (HTML
+    only — the PDF keeps the first reading) switch the colour.
+    """
+    counts = np.asarray(counts, dtype=float)
+    empty = counts <= 0
+
+    def _colour(key):
+        M = np.where(empty, np.nan, np.asarray(readings[key], dtype=float))
+        if key != "specialization":
+            hi = float(np.nanmax(M)) if np.isfinite(M).any() else 1.0
+            return dict(z=M, zmin=0.0, zmax=hi, tickvals=None, ticktext=None,
+                        tickformat=".0%", colorscale=_COLORSCALE)
+        pos = M[np.isfinite(M) & (M > 0)]
+        if not pos.size:
+            return dict(z=M, zmin=None, zmax=None, tickvals=None, ticktext=None,
+                        tickformat="", colorscale=_DIVERGING)
+        # Symmetric about 1×, sized on the strongest over-representation: what
+        # tells a school. Rarer under-representation saturates in red.
+        m = max(float(np.log10(pos.max())), 0.1)
+        ticks = _ratio_ticks(-m, m)
+        return dict(z=np.clip(np.log10(M), -m, m), zmin=-m, zmax=m,
+                    tickvals=ticks[0] if ticks else None,
+                    ticktext=ticks[1] if ticks else None, tickformat="",
+                    colorscale=_DIVERGING)
+
+    first = _colour(metric)
+    fig = matrix_heatmap(
+        first["z"], col_labels, row_labels,
+        text_format=lambda v: f"{int(v)}", text_values=np.where(empty, np.nan, counts),
+        colorbar_title=_READINGS[metric][0], zmin=first["zmin"], zmax=first["zmax"],
+        colorbar_ticks=((first["tickvals"], first["ticktext"])
+                        if first["tickvals"] is not None else None),
+        x_title=col_title, y_title=row_title, colorscale=first["colorscale"],
+        cell=(62, 24), pad=(320, 230), minimum=(620, 380),
+    )
+    custom = np.dstack([counts] + [np.asarray(readings[k], dtype=float)
+                                   for k in ("specialization", "profile", "topic_share")])
+    fig.update_traces(
+        customdata=custom, hoverongaps=False,
+        hovertemplate=("%{y} × %{x}<br>Papers: %{customdata[0]:.0f}<br>"
+                       "Specialization: %{customdata[1]:.2f}×<br>"
+                       "Share of the row's papers: %{customdata[2]:.0%}<br>"
+                       "Share of the topic's papers: %{customdata[3]:.0%}"
+                       "<extra></extra>"))
+    if first["tickformat"]:
+        fig.update_traces(colorbar_tickformat=first["tickformat"])
+
+    buttons = []
+    for key in readings:
+        c = _colour(key)
+        buttons.append(dict(label=_READINGS[key][1], method="restyle", args=[{
+            "z": [c["z"].tolist()], "zmin": [c["zmin"]], "zmax": [c["zmax"]],
+            "colorscale": [c["colorscale"]],
+            "colorbar.title.text": [_READINGS[key][0]],
+            "colorbar.tickvals": [c["tickvals"]], "colorbar.ticktext": [c["ticktext"]],
+            "colorbar.tickformat": [c["tickformat"]],
+        }]))
+    fig.update_layout(
+        updatemenus=[dict(type="buttons", direction="right", showactive=True,
+                          active=list(readings).index(metric), buttons=buttons,
+                          x=0, xanchor="left", y=-0.02, yanchor="top",
+                          pad=dict(t=4), font=dict(size=11))],
+        margin=dict(l=20, r=20, t=70, b=60),
+    )
+    return fig
+
+
 def plot_similarity_matrix(M: np.ndarray, labels: List[str],
                            title: Optional[str] = None,
                            colorbar_title: str = "cosine"):
