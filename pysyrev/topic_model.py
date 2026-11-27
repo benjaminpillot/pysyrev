@@ -310,6 +310,16 @@ class TopicModel:
         embeddings = self.bertopic_model.embedding_model.encode(
             cleans_docs, show_progress_bar=show_progress,
         )
+        # Kept for the analyses that read the documents' positions (distances
+        # to a topic's centre…): a failure to write them costs nothing else.
+        try:
+            from pysyrev.core.embeddings import save_embeddings
+            ids = (dataset["id"].iloc[list(surviving_indices)]
+                   if "id" in dataset.columns else list(surviving_indices))
+            save_embeddings(str(run_dir), embeddings, list(ids),
+                            self.bertopic_model.transformer_model, cleans_docs)
+        except Exception as exc:
+            print(f"[TopicModel] embeddings not kept: {exc!r}")
         result = topic_modeling(
             dataset,
             cleans_docs,
