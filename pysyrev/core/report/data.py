@@ -282,6 +282,36 @@ def build_report_data(run_dir: str,
         _add("temporal", section)
         n += 1
 
+    # 4b. Sleeping beauties — the reviewed dataset's references, scored on
+    # global citation histories. The fetch runs once; a rebuild re-scores.
+    sb_cfg = sec.sleeping_beauties
+    if _networks_df is not None and sb_cfg.citation_history is None:
+        print("[report] sleeping beauties section skipped: declare "
+              "`topic_report.sections.sleeping_beauties.citation_history` to enable it.")
+    if _networks_df is not None and sb_cfg.citation_history is not None:
+        from pysyrev.core.report.sections.sleeping_beauties import (
+            _build_sleeping_beauties_section, citation_history_fetcher,
+            collect_sleeping_beauty_data)
+        _sb_ref_col = ("reference_keys" if "reference_keys" in _networks_df.columns
+                       else "references")
+        _sb_data = _optional_section(
+            "sleeping beauties", lambda: collect_sleeping_beauty_data(
+                _networks_df, _sb_ref_col, sb_cfg.min_ref_freq,
+                citation_history_fetcher(sb_cfg.citation_history),
+                bertopic_results=bertopic_results))
+        if _sb_data is None:
+            print("[report] sleeping beauties section skipped: no work could be scored.")
+        else:
+            def _sleeping_beauties(cfg, export_to=None, n=n):
+                return _build_sleeping_beauties_section(
+                    _sb_data, cfg, topic_labels, export_to, n)
+
+            section = _optional_section("sleeping beauties", _sleeping_beauties,
+                                        sb_cfg, export_to)
+            if section is not None:
+                _add("sleeping_beauties", section, _sleeping_beauties)
+                n += 1
+
     # 4. Topic characteristics
     section = _optional_section(
         "topic characteristics", _build_topic_characteristics_section,

@@ -104,6 +104,44 @@ def temporal_guide() -> dict:
     )
 
 
+def sleeping_beauties_guide(cfg) -> dict:
+    return _box(
+        "Sleeping beauties are works that went almost uncited for years, then "
+        "were suddenly cited a lot — ideas the field rediscovered. Two "
+        "populations are scored: the references cited by at least "
+        f"{cfg.min_ref_freq} corpus documents (the field's intellectual base), "
+        "and the corpus documents themselves.",
+        "<br/>Each work's citations per year, over its whole life, come from "
+        "OpenAlex. The <b>beauty coefficient B</b> (Ke et al., PNAS 2015) "
+        "compares that curve, up to its peak year, with the straight line from "
+        "the publication year to the peak: the further the curve sags below "
+        "the line — a long quiet spell, then a late surge — the larger B. A "
+        "work cited at once scores B ≤ 0. The <b>awakening</b> is the year, "
+        "before the peak, where the curve lies farthest from that line; the "
+        "years before it are the <b>sleep</b>.",
+        "<br/>B alone rewards any curve that bends upward, and the growth of "
+        "the literature bends the curve of almost every old, steadily cited "
+        "work. A work is therefore flagged only when it is at least "
+        f"{cfg.min_age} years old, slept at least {cfg.min_sleep_years} years "
+        f"at no more than {cfg.max_sleep_mean:g} citations a year (van Raan's "
+        f"depth of sleep), and drew at least {cfg.min_peak_citations} citations "
+        f"in its peak year" + (f", with B ≥ {cfg.min_beauty:g}" if cfg.min_beauty else "")
+        + ". The years counted end with the last complete year.",
+        "<br/>In the tables: <b>Awake</b> is the awakening year, <b>Sleep (y)</b> "
+        "the years asleep, <b>Cit./y</b> the citations per year while asleep, "
+        "<b>Peak (cit.)</b> the peak year and its citations, <b>Corpus cit.</b> "
+        "the corpus documents citing the work, <b>1st corpus</b> the year one "
+        "first did, and <b>Citing topic</b> the topic most of them belong to.",
+        "<br/>OpenAlex keeps duplicate records of some classics and splits "
+        "their citations between them: records sharing an id, a DOI, or the "
+        "same title, year and first author are merged and their citations "
+        "added. Compare <b>1st corpus</b> with the awakening to see whether "
+        "this field took part in the rediscovery or followed it. The "
+        "<b>candidates not retained</b> tables list the highest B that missed "
+        "a threshold, and which one.",
+    )
+
+
 def topic_characteristics_guide() -> dict:
     return _box(
         "The size and the citation impact of each topic. Citations are raw "
