@@ -7,6 +7,7 @@ API reference
    pipeline
    sources
    network
+   sleeping_beauties
    review
    topic_model
    report

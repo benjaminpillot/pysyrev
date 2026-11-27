@@ -5,14 +5,14 @@ Implements the *beauty coefficient* of Ke, Ferrara, Radicchi & Flammini (2015),
 "Defining and identifying Sleeping Beauties in science", PNAS 112(24):7426-31.
 
 For a paper with yearly citations ``c_t`` (``t = 0`` is its publication year)
-peaking at ``t_m``, draw the straight line from ``(0, c_0)`` to ``(t_m, c_m)``:
+peaking at ``t_m``, draw the straight line from ``(0, c_0)`` to ``(t_m, c_m)``::
 
     l_t = (c_m - c_0) / t_m * t + c_0
     B   = sum_{t=0..t_m} (l_t - c_t) / max(1, c_t)
 
 ``B`` grows when the curve sags far below that line — a long, quiet sleep then a
 late surge — and is ``<= 0`` for a paper cited right away (concave curve). The
-*awakening* ``t_a`` is the year before the peak farthest from the line:
+*awakening* ``t_a`` is the year before the peak farthest from the line::
 
     d_t = |(c_m - c_0) t - t_m c_t + t_m c_0| / sqrt((c_m - c_0)^2 + t_m^2)
     t_a = argmax_{t <= t_m} d_t
