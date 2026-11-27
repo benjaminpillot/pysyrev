@@ -65,6 +65,11 @@ setup(
         "langdetect": [
             "langdetect>=1.0",
         ],
+        # frontier_papers: pySciSci's novelty / conventionality and
+        # interdisciplinarity metrics.
+        "frontier": [
+            "pyscisci>=0.92",
+        ],
     },
     entry_points={
         "console_scripts": [
