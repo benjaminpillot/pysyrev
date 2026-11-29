@@ -7,6 +7,7 @@ API reference
    pipeline
    sources
    network
+   frontier_papers
    review
    topic_model
    report

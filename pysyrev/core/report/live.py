@@ -87,6 +87,13 @@ CONTROLS: Dict[str, List[dict]] = {
              "step": 0.05, "hint": "1 hides the edges under the nodes"},
         ]},
     ],
+    "frontier_papers": [
+        {"title": "Candidates shown", "controls": [
+            {"path": "show_verdicts", "kind": "multi",
+             "options": ["confirmed", "partly", "undetermined", "refuted"],
+             "hint": "LLM verdicts listed in the family tables"},
+        ]},
+    ],
     "bib_network": [
         {"title": "Bibliographic coupling", "controls": _edge_controls("coupling")},
         {"title": "Co-citation", "controls": _edge_controls("cocitation")},

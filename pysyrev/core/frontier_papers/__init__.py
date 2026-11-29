@@ -62,11 +62,13 @@ def find_frontier_papers(docs: pd.DataFrame, client, llm_config=None,
                          bertopic_results: Optional[pd.DataFrame] = None,
                          topic_labels: Optional[dict] = None,
                          scope: Optional[str] = None,
+                         criteria: Optional[str] = None,
                          cache_dir: Optional[str] = None,
                          metric_params: Optional[MetricParams] = None,
                          selection_params: Optional[SelectionParams] = None,
                          background: bool = True, background_size: int = 400,
                          disruption_scope: str = "global",
+                         llm_min_tokens: int = 4000,
                          background_coverage: float = 0.9,
                          ref_col: str = "references",
                          show_progress: bool = True) -> FrontierResult:
@@ -78,14 +80,15 @@ def find_frontier_papers(docs: pd.DataFrame, client, llm_config=None,
     *llm_config*: the LLM settings (the ``llm`` config section); ``None``
     skips the verification. *bertopic_results* / *topic_labels*: the topic
     model's documents and labels (topic interdisciplinarity, and the topic
-    names the LLM sees). *scope*: the review's subject, in a few words, for
-    the LLM. *cache_dir*: where the OpenAlex records, the background and the
+    names the LLM sees). *scope*: the review's subject, in a few words, and
+    *criteria*: its inclusion criteria, both for the LLM (the field each paper
+    is judged against; either or both may be given). *cache_dir*: where the OpenAlex records, the background and the
     LLM answers are kept (``works.json``, ``background.json``,
     ``disruption.json``, ``verification.json``). *background*: widen Uzzi's
     null with *background_size* OpenAlex articles of the corpus's main
     subfields. *disruption_scope*: ``"global"`` (the CD index over OpenAlex,
     three count requests per paper) or ``"local"`` (the corpus's citations
-    only).
+    only). *llm_min_tokens*: the least output budget per LLM answer.
     """
     if disruption_scope not in ("global", "local"):
         raise ValueError(f"disruption_scope must be 'global' or 'local', "
@@ -119,6 +122,8 @@ def find_frontier_papers(docs: pd.DataFrame, client, llm_config=None,
     if llm_config is not None and len(candidates):
         candidates = verify_candidates(candidates, metrics.table, _papers(docs),
                                        metrics.evidence, llm_config, topic_labels, scope,
+                                       criteria=criteria,
                                        cache_path=path("verification.json"),
-                                       show_progress=show_progress)
+                                       show_progress=show_progress,
+                                       min_tokens=llm_min_tokens)
     return FrontierResult(metrics=metrics, candidates=candidates)

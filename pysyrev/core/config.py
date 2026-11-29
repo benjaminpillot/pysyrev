@@ -1221,6 +1221,81 @@ class PaperSelectionConfig(ConfigField):
             )
 
 
+FRONTIER_FAMILIES = ("original", "disruptive", "interdisciplinary_fields",
+                     "interdisciplinary_topics")
+FRONTIER_VERDICTS = ("confirmed", "partly", "undetermined", "refuted")
+_FIELD_LEVELS = ("topic", "subfield", "field", "domain")
+
+
+@dataclass
+class FrontierOpenAlexConfig(ConfigField):
+    """OpenAlex access of the frontier-papers section
+    (``…frontier_papers.openalex``); its presence enables the section.
+
+    ``cache_dir`` keeps the cited works' records, the Uzzi background, the
+    disruption counts and the LLM answers across runs; blank → the
+    topic-model run's ``frontier_papers/`` folder.
+    """
+    api_key:   Union[None, str] = None   # typically `${OPENALEX_API_KEY}`
+    email:     Union[None, str] = None   # polite pool
+    cache_dir: Union[None, str] = None
+
+    CONDITIONAL = ("`api_key:` once the block is declared",)
+
+    def __post_init__(self):
+        super().__post_init__()
+        if not self.api_key:
+            raise ValueError("frontier_papers.openalex needs an `api_key:`")
+
+
+@dataclass
+class FrontierPapersSectionConfig(ConfigField):
+    """Frontier papers: the original, disruptive and interdisciplinary papers
+    pointed at by pySciSci's publication metrics, each checked by the LLM of
+    the ``llm`` section against its abstract. Rendered once ``openalex`` is
+    declared; without an ``llm`` section the candidates are listed unchecked.
+    """
+    families:         List[str] = field(default_factory=lambda: list(FRONTIER_FAMILIES))
+    n_per_family:     int   = 10        # candidates per family, each one LLM call
+    disruption_scope: str   = "global"  # "global" (OpenAlex counts) | "local" (corpus citations)
+    min_citations:    int   = 5         # citing papers before a disruption index is ranked
+    min_refs:         int   = 5         # references of a known journal / field for Uzzi / diversity
+    field_level:      str   = "subfield"  # OpenAlex level: topic | subfield | field | domain
+    background:       bool  = True      # widen Uzzi's null with OpenAlex articles around the corpus
+    background_size:  int   = 400
+    uzzi_samples:     int   = 10        # shuffled networks of Uzzi's null
+    verify:           bool  = True      # ask the LLM (needs the `llm` section)
+    scope:            Union[None, str] = None   # the review's subject, for the LLM (None: review.inclusion_criteria)
+    min_llm_tokens:   int   = 4000      # least output budget per LLM answer
+    show_verdicts:    List[str] = field(default_factory=lambda: list(FRONTIER_VERDICTS))
+    export_annex:     bool  = True      # frontier_metrics.csv + frontier_candidates.csv
+    openalex:         Union[None, FrontierOpenAlexConfig] = None
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.openalex = _build(FrontierOpenAlexConfig, self.openalex, 'openalex')
+        unknown = set(self.families) - set(FRONTIER_FAMILIES)
+        if unknown or not self.families:
+            raise ValueError(f"frontier_papers.families must be among "
+                             f"{list(FRONTIER_FAMILIES)}, got {self.families!r}")
+        unknown = set(self.show_verdicts) - set(FRONTIER_VERDICTS)
+        if unknown:
+            raise ValueError(f"frontier_papers.show_verdicts must be among "
+                             f"{list(FRONTIER_VERDICTS)}, got {self.show_verdicts!r}")
+        if self.disruption_scope not in ("global", "local"):
+            raise ValueError("frontier_papers.disruption_scope must be 'global' or "
+                             f"'local', got {self.disruption_scope!r}")
+        if self.field_level not in _FIELD_LEVELS:
+            raise ValueError(f"frontier_papers.field_level must be one of "
+                             f"{list(_FIELD_LEVELS)}, got {self.field_level!r}")
+        for name in ("n_per_family", "min_refs", "background_size", "uzzi_samples",
+                     "min_llm_tokens"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"frontier_papers.{name} must be >= 1")
+        if self.min_citations < 0:
+            raise ValueError("frontier_papers.min_citations must be >= 0")
+
+
 @dataclass
 class ReportSectionsConfig(ConfigField):
     topics:                TopicsSectionConfig       = None
@@ -1230,6 +1305,7 @@ class ReportSectionsConfig(ConfigField):
     topic_characteristics: TopicCharacteristicsConfig = None
     topic_similarity:      TopicSimilarityConfig     = None
     paper_selection:       PaperSelectionConfig      = None
+    frontier_papers:       FrontierPapersSectionConfig = None
     extra:                 Union[None, List[dict]]   = None
 
     def __post_init__(self):
@@ -1244,6 +1320,8 @@ class ReportSectionsConfig(ConfigField):
             TopicSimilarityConfig, self.topic_similarity, 'topic_similarity')
         self.paper_selection = _with_defaults(
             PaperSelectionConfig, self.paper_selection, 'paper_selection')
+        self.frontier_papers = _with_defaults(
+            FrontierPapersSectionConfig, self.frontier_papers, 'frontier_papers')
 
 
 @dataclass

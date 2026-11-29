@@ -143,6 +143,12 @@ def test_frontier_metrics_table_and_evidence():
     assert sum(s for _, s in ev["fields"]) == pytest.approx(1.0)
 
 
+def test_evidence_order_is_stable():
+    # ties broken by name, whatever the order the items come in
+    assert M._shares(["b", "a", "c", "a", "b"], 3) == [("a", 0.4), ("b", 0.4), ("c", 0.2)]
+    assert M._shares(["c", "b", "b", "a", "a"], 3) == M._shares(["a", "a", "b", "b", "c"], 3)
+
+
 # ---------------------------------------------------------------------------
 # selection
 # ---------------------------------------------------------------------------
@@ -201,6 +207,15 @@ def test_claims_carry_the_facts():
     msgs = V.build_messages(S.ORIGINAL, row, {"title": "T", "abstract": "A", "year": 2020},
                             ev, scope="energy services")
     assert "on energy services" in msgs[0]["content"] and "Title: T (2020)" in msgs[1]["content"]
+    assert "inclusion criteria" not in msgs[0]["content"]
+    # the criteria join the prompt, whitespace collapsed; nothing changes without them
+    paper = {"title": "T", "abstract": "A", "year": 2020}
+    crit = V.build_messages(S.ORIGINAL, row, paper, ev,
+                            criteria="Studies MUST include\n   decent living.")[0]["content"]
+    assert ('review. The review\'s inclusion criteria read: "Studies MUST include decent '
+            'living." The indicator' in crit)
+    bare = V.build_messages(S.ORIGINAL, row, paper, ev)[0]["content"]
+    assert "systematic literature review. The indicator" in bare
 
 
 def _llm_config():

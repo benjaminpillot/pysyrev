@@ -31,6 +31,9 @@ Features
 - **Bibliographic network panels** — coupling and co-citation networks (Salton
   similarity + Leiden communities, readable backbone layout) cross-coloured by
   BERTopic topic, plus an inter-topic connectivity matrix
+- **Frontier papers** — original, disruptive and interdisciplinary papers
+  pointed at by pySciSci's publication metrics, each confirmed or refuted by
+  an LLM from its abstract
 - **Reading-list selection** — rank the most relevant papers per topic by
   citations, network centrality, or a three-axis composite
 - **PDF and HTML report** — the same declarative report rendered as a

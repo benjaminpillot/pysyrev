@@ -1652,6 +1652,107 @@ not here.
          :Default: ``csv``
          :Values: ``csv`` | ``txt``
 
+   ``sections.frontier_papers``
+
+      Papers that may push the field's frontier: the original, disruptive and
+      interdisciplinary papers pointed at by pySciSci's publication metrics,
+      each then checked by the LLM of the ``llm`` section against its title
+      and abstract (``confirmed``, ``partly``, ``refuted``, ``undetermined``).
+      Four families: **original** (Uzzi et al. 2013 novelty: atypical journal
+      pairs in the reference list), **disruptive** (CD index of Funk &
+      Owen-Smith 2017), **interdisciplinary fields** (Rao-Stirling diversity of
+      the references over OpenAlex fields) and **interdisciplinary topics**
+      (the same over the paper's BERTopic topic mix).  The cited works are
+      completed from OpenAlex; the section is rendered only once ``openalex``
+      is declared.  Without an ``llm`` section the candidates are listed
+      unchecked.  Needs ``pip install pysyrev[frontier]`` (pyscisci).
+
+      ``frontier_papers.openalex``
+         :Type: mapping
+         :Default: ``null`` (section skipped)
+
+         ``openalex.api_key`` (required, typically ``${OPENALEX_API_KEY}``),
+         ``openalex.email`` (polite pool) and ``openalex.cache_dir``: where
+         the works' records, the Uzzi background, the disruption counts and
+         the LLM answers are kept — blank → the topic-model run's
+         ``frontier_papers/`` folder.
+
+      ``frontier_papers.families``
+         :Type: list of ``str``
+         :Default: all four
+         :Values: ``original``, ``disruptive``, ``interdisciplinary_fields``,
+                  ``interdisciplinary_topics``
+
+      ``frontier_papers.n_per_family``
+         :Type: ``int``
+         :Default: ``10``
+
+         Candidates kept per family, best first — one LLM call each.
+
+      ``frontier_papers.disruption_scope``
+         :Type: ``str``
+         :Default: ``global``
+         :Values: ``global`` | ``local``
+
+         ``global`` counts the CD index over all of OpenAlex (three count
+         requests per paper, cached; a paper citing more than 100 works gets
+         none).  ``local`` uses the corpus's citations only — on a review
+         corpus it is almost always negative: the papers citing a paper there
+         nearly always cite its references too.
+
+      ``frontier_papers.min_citations``
+         :Type: ``int``
+         :Default: ``5``
+
+         Citing papers (``n_i + n_j``) before a disruption index is ranked.
+         Only positive indices are candidates.
+
+      ``frontier_papers.min_refs`` / ``frontier_papers.field_level``
+         :Type: ``int`` / ``str``
+         :Default: ``5`` / ``subfield``
+
+         References of a known journal (Uzzi) or field (diversity) a paper
+         needs to be scored; the OpenAlex level of the fields (``topic``,
+         ``subfield``, ``field``, ``domain``).
+
+      ``frontier_papers.background`` / ``background_size`` / ``uzzi_samples``
+         :Type: ``bool`` / ``int`` / ``int``
+         :Default: ``true`` / ``400`` / ``10``
+
+         Uzzi's null shuffles the cited journals among the references of the
+         same year; a corpus alone is too small for it, so it is widened with
+         ``background_size`` OpenAlex articles of the corpus's main subfields
+         and years.  ``uzzi_samples`` shuffled networks.
+
+      ``frontier_papers.verify`` / ``scope`` / ``min_llm_tokens``
+         :Type: ``bool`` / ``str`` / ``int``
+         :Default: ``true`` / ``null`` / ``4000``
+
+         Ask the LLM; the review's subject in a few words, given to it; the
+         least output budget per answer (a reasoning model spends most of it
+         before answering).  The subject tells the LLM which field a paper is
+         original or interdisciplinary *for*.  Without ``scope``, the
+         ``review`` section's ``inclusion_criteria`` are given instead (a
+         natural-language definition of the field, unlike the search
+         queries, which are written for recall); without either, the LLM
+         judges in absolute terms.  The section's guide says which it got.  The LLM must quote the abstract word for word: a
+         positive verdict whose quote is not found is set back to
+         ``undetermined``.  Answers are cached, keyed on the model and the
+         prompt.
+
+      ``frontier_papers.show_verdicts``
+         :Type: list of ``str``
+         :Default: ``[confirmed, partly, undetermined, refuted]``
+
+         Verdicts listed in the family tables (a live setting).
+
+      ``frontier_papers.export_annex``
+         :Type: ``bool``
+         :Default: ``true``
+
+         Write ``frontier_metrics.csv`` (every paper's metrics) and
+         ``frontier_candidates.csv`` (the candidates and the LLM's answers).
+
    ``sections.extra``
       :Type: list of mappings
       :Default: ``null``

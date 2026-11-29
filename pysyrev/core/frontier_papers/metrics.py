@@ -322,9 +322,13 @@ def topic_diversity(bertopic_results: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def _shares(items, top: int) -> List[tuple]:
-    counts = Counter(i for i in items if i)
+    """The *top* most frequent items and their shares, ties by name: the
+    order must not depend on the run, or the LLM's prompt — and its cache
+    key — would change from one run to the next."""
+    counts = Counter(str(i) for i in items if i)
     total = sum(counts.values())
-    return [(name, n / total) for name, n in counts.most_common(top)] if total else []
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:top]
+    return [(name, n / total) for name, n in ranked] if total else []
 
 
 def _evidence(ids, refsets, works, bertopic_results, field_level) -> Dict[str, dict]:
@@ -338,12 +342,12 @@ def _evidence(ids, refsets, works, bertopic_results, field_level) -> Dict[str, d
             if w is None or not np.isfinite(row).any() or np.nansum(row) <= 0:
                 continue
             row = np.nan_to_num(row) / np.nansum(row)
-            order = np.argsort(-row)[:4]
+            order = np.argsort(-row, kind="stable")[:4]
             topic_mix[w] = [(int(cols[k].split("#")[1]), float(row[k]))
                             for k in order if row[k] >= 0.05]
     out = {}
     for pid, refs in zip(ids, refsets):
-        recs = [works.get(r) or {} for r in refs]
+        recs = [works.get(r) or {} for r in sorted(refs)]
         out[pid] = {
             "fields":  _shares((r.get(f"{field_level}_name") for r in recs), 6),
             "sources": _shares((r.get("source_name") for r in recs), 8),

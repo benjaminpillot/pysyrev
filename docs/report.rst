@@ -182,6 +182,9 @@ defaults, in the :doc:`configuration reference <configuration>`.
    * -
      - ``connectivity.min_support``
      - Observations needed before an internal ratio is reported
+   * - ``frontier_papers``
+     - ``show_verdicts``
+     - LLM verdicts listed in the family tables
 
 Settings that change *what is computed* — the Leiden resolution sweep, the
 minimum community size, the nodes kept in a collaboration network, the
@@ -211,6 +214,9 @@ Things to know
   of one of its settings. Give that block a ``cache`` file: only the
   references missing from it are then fetched, and a rebuild makes no request
   at all once the cache is complete.
+- **Frontier papers.** The metrics and the LLM's verdicts are computed once,
+  at start-up (OpenAlex requests and LLM calls, all cached); the panel only
+  filters the verdicts shown.
 
 
 From Python

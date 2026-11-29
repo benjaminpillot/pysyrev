@@ -53,7 +53,7 @@ class FrontierJudgement(BaseModel):
 
 SYSTEM_PROMPT = (
     "You check what a bibliometric indicator says about a scientific paper, for a "
-    "systematic literature review{scope}. The indicator was computed from the "
+    "systematic literature review{scope}.{criteria} The indicator was computed from the "
     "paper's references and citations, not from its content, and it is often "
     "wrong. Decide from the title and abstract alone whether they support the "
     "indicator's conclusion; do not give it the benefit of the doubt.\n"
@@ -130,9 +130,15 @@ def claim(family: str, row: dict, evidence: dict, topic_labels: Optional[dict]) 
     raise ValueError(f"unknown family {family!r}")
 
 
+def _criteria(text: Optional[str]) -> str:
+    """The review's inclusion criteria as a sentence of the system prompt."""
+    text = " ".join((text or "").split())
+    return f' The review\'s inclusion criteria read: "{text}"' if text else ""
+
+
 def build_messages(family: str, row: dict, paper: dict, evidence: dict,
-                   topic_labels: Optional[dict] = None, scope: Optional[str] = None
-                   ) -> List[dict]:
+                   topic_labels: Optional[dict] = None, scope: Optional[str] = None,
+                   criteria: Optional[str] = None) -> List[dict]:
     indicator, facts, question = claim(family, row, evidence, topic_labels)
     year = f" ({paper['year']})" if paper.get("year") else ""
     user = (f"Title: {paper.get('title') or '(none)'}{year}\n"
@@ -140,7 +146,8 @@ def build_messages(family: str, row: dict, paper: dict, evidence: dict,
             f"Indicator: {indicator}\nFacts behind it: {facts}\n\n"
             f"Question: {question}\n"
             "Start from the verbatim quote.")
-    system = SYSTEM_PROMPT.format(scope=f" on {scope}" if scope else "")
+    system = SYSTEM_PROMPT.format(scope=f" on {scope}" if scope else "",
+                                  criteria=_criteria(criteria))
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -217,6 +224,7 @@ async def _ask_all(jobs: List[tuple], config, show_progress: bool,
 def verify_candidates(candidates: pd.DataFrame, metrics: pd.DataFrame,
                       papers: Dict[str, dict], evidence: Dict[str, dict], config,
                       topic_labels: Optional[dict] = None, scope: Optional[str] = None,
+                      criteria: Optional[str] = None,
                       cache_path: Optional[str] = None, show_progress: bool = True,
                       min_tokens: int = 4000) -> pd.DataFrame:
     """The candidates with the model's judgement: ``verdict`` (checked:
@@ -228,8 +236,10 @@ def verify_candidates(candidates: pd.DataFrame, metrics: pd.DataFrame,
     *papers*: ``{id: {"title", "abstract", "year"}}``; *config*: the LLM
     settings (the ``llm`` config section, or any object with ``provider``,
     ``model_id``, ``host``, ``max_tokens``, ``max_retries``,
-    ``max_concurrent_requests``…). *min_tokens*: the least output budget
-    per answer, whatever the config says.
+    ``max_concurrent_requests``…). *scope* (the review's subject, in a few
+    words) and *criteria* (its inclusion criteria) tell the model which field
+    the paper is judged against. *min_tokens*: the least output budget per
+    answer, whatever the config says.
     """
     cache = load_cache(cache_path)
     by_id = metrics.set_index("id")
@@ -237,7 +247,8 @@ def verify_candidates(candidates: pd.DataFrame, metrics: pd.DataFrame,
     for row in candidates.to_dict("records"):
         merged = {**by_id.loc[row["id"]].to_dict(), **row}
         messages = build_messages(row["family"], merged, papers.get(row["id"], {}),
-                                  evidence.get(row["id"], {}), topic_labels, scope)
+                                  evidence.get(row["id"], {}), topic_labels, scope,
+                                  criteria)
         key = _key(config.model_id, messages)
         keys.append(key)
         if key not in cache:

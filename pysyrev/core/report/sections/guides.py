@@ -6,6 +6,8 @@ sentences, and follows the settings the section was built with so it never
 describes a computation that did not run.
 """
 
+from html import escape
+
 _TITLE = "How to read this section"
 
 
@@ -101,6 +103,62 @@ def temporal_guide() -> dict:
         "of the topic's own documents (when each topic took off), and weighted "
         "by BERTopic's topic probabilities (a document counts towards every "
         "topic it partly belongs to).",
+    )
+
+
+def frontier_papers_guide(cfg, verified: bool, scope_label: str,
+                          subject: str = None, subject_from: str = None) -> dict:
+    field = (
+        f" The LLM is told the review's field, from {subject_from}: "
+        f"<i>{escape(subject)}</i>." if verified and subject else
+        " The LLM is told nothing of the review's field (no <i>scope</i>, no "
+        "inclusion criteria): it judges each paper in absolute terms."
+        if verified else "")
+    llm = (
+        "<br/>Each candidate is then put to the LLM as a claim — the family's "
+        "conclusion and the facts behind it — and the LLM answers from the title "
+        "and abstract alone: <b>confirmed</b>, <b>partly</b>, <b>refuted</b> (the "
+        "abstract shows the opposite, or a contribution of another kind, such as a "
+        "review or a routine application) or <b>undetermined</b>. It must first "
+        "copy, word for word, the sentence its verdict rests on: a positive "
+        "verdict whose quote is not in the abstract is set back to undetermined. "
+        "The metrics are computed from references and citations, never from what "
+        "a paper says — a high refutation rate is information about the metric, "
+        "not a failure of the section." + field
+        if verified else
+        "<br/>No LLM checked these candidates (no <i>llm</i> section, or "
+        "<i>verify: false</i>): they are what the metrics point at, "
+        "unconfirmed."
+    )
+    return _box(
+        "Papers that may push the field's frontier, pointed at by publication "
+        "metrics (pySciSci, Gates &amp; Barabási 2023) computed on the corpus and "
+        "its references, completed from OpenAlex. Four families, the "
+        f"{cfg.n_per_family} best papers of each are the candidates:",
+        "<br/>• <b>Original</b> — Uzzi et al. (2013): the pairs of journals in "
+        "the reference list are z-scored against a null where the cited journals "
+        "are shuffled among references of the same year"
+        + (", widened by OpenAlex articles around the corpus" if cfg.background else "")
+        + ". The 10th percentile is the novelty (low: atypical combinations), the "
+        "median the conventionality.",
+        "<br/>• <b>Disruptive</b> — the CD index of Funk &amp; Owen-Smith (2017), "
+        "(n<sub>i</sub> - n<sub>j</sub>) / (n<sub>i</sub> + n<sub>j</sub> + "
+        "n<sub>k</sub>): n<sub>i</sub> works cite the paper but none of its "
+        "references, n<sub>j</sub> cite both, n<sub>k</sub> cite its references "
+        "but not it, "
+        + ("over all of OpenAlex" if cfg.disruption_scope == "global"
+           else "within the corpus")
+        + f"; ranked among papers cited at least {cfg.min_citations} times, and "
+        "only when positive. It is dominated by n<sub>k</sub>: a paper whose "
+        "references are rarely cited scores high by construction.",
+        f"<br/>• <b>Interdisciplinary (fields)</b> — Rao-Stirling diversity of "
+        f"the references over the OpenAlex {scope_label}s, the distance between "
+        "two of them being 1 - the cosine of their citation profiles over the "
+        "corpus.",
+        "<br/>• <b>Across topics</b> — the same diversity over the paper's "
+        "BERTopic topic mix, the distance between two topics being 1 - the "
+        "cosine of their columns.",
+        llm,
     )
 
 

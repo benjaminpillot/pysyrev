@@ -24,6 +24,7 @@
 - **LLM-based title/abstract screening** — multi-reviewer workflows with majority or mean voting, powered by any provider supported by LiteLLM (Anthropic, OpenAI, Ollama, LiteLLM proxy…) or by [Albert](https://albert.api.etalab.gouv.fr), the French State's sovereign gateway (`provider: albert`, key in `ALBERT_API_KEY`) — useful when the corpus may not leave French public infrastructure
 - **Bibliographic network panels** — bibliographic coupling and co-citation networks (Salton similarity + Leiden communities, readable backbone layout) cross-coloured by BERTopic topic, plus an inter-topic connectivity matrix (mean coupling between topics), all rendered in the report; the raw counts behind each link (shared references, co-citing documents) are in the edge hover of the interactive HTML
 - **Actors: who drives the literature** — every record's authors, institutions and countries, read from whatever its source knows (OpenAlex authorships, WoS addresses and unified organisations, Scopus/PubMed addresses) and unified on shared identifiers (ORCID for people, ROR for institutions, ISO codes for countries); the report ranks the most involved actors (full and fractional counting, citations, active years) and draws their collaboration networks
+- **Frontier papers** — original, disruptive and interdisciplinary papers pointed at by pySciSci's publication metrics (Uzzi novelty and conventionality, CD disruption index over OpenAlex, Rao-Stirling diversity over fields and over the review's topics), each checked by an LLM against its abstract: confirmed, partly, refuted or undetermined, with a verbatim quote
 - **Topic modelling** — BERTopic-based clustering with UMAP + HDBSCAN grid search, ranked by coherence scores
 - **Reading-list selection** — rank the most relevant papers per topic by citations, network centrality, or a three-axis composite (coupling centrality + citation impact + thematic representativeness)
 - **PDF report generation** — declarative, theme-aware PDF engine built on ReportLab
@@ -190,6 +191,28 @@ collab.plot()
 ```
 
 A corpus exported before the column existed has no actors section: re-run its `bib` stage.
+
+### Frontier papers
+
+Which papers might push the field's frontier? Publication metrics point at candidates; an LLM reads them and says whether the metric is right. Four families, computed on the reviewed corpus and its references (completed from OpenAlex) with [pySciSci](https://github.com/SciSciCollective/pyscisci):
+
+- **original** — Uzzi et al. (2013): the journal pairs of the reference list are z-scored against a null of shuffled references (widened with OpenAlex articles around the corpus); a low 10th percentile means atypical combinations;
+- **disruptive** — the CD index of Funk & Owen-Smith (2017), counted over all of OpenAlex with three count requests per paper (on the corpus alone it is almost always negative). pysyrev's own implementation: pySciSci's counts the focal paper, and papers older than it, among those citing its references;
+- **interdisciplinary fields** — Rao-Stirling diversity of the references over the OpenAlex subfields;
+- **interdisciplinary topics** — the same diversity over the paper's BERTopic topic mix.
+
+The best papers of each family are put to the LLM of the `llm` section as a claim, with the facts behind it (fields and journals cited, topic mix, citation counts). It answers from the title and abstract: `confirmed`, `partly`, `refuted` or `undetermined`, quoting the sentence its verdict rests on — a positive verdict whose quote is not in the abstract is set back to `undetermined`. Everything is cached. The metrics are computed from references and citations, never from content, so the refutation rate is itself a result: on one review of energy services, the LLM confirmed most interdisciplinary candidates and refuted every disruptive one.
+
+```yaml
+topic_report:
+  sections:
+    frontier_papers:
+      scope: energy services and decent living standards   # the review's subject, for the LLM (default: review.inclusion_criteria)
+      openalex:
+        api_key: ${OPENALEX_API_KEY}
+```
+
+Install pySciSci with `pip install pysyrev[frontier]`. From Python: `pysyrev.core.frontier_papers.find_frontier_papers(docs, client, llm_config, bertopic_results=…)`.
 
 ---
 
