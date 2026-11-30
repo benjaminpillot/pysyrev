@@ -2,6 +2,12 @@
 # ${VAR} reference further down in this file is resolved against it.
 env: /home/benjaminpillot/Documents/PRO/ENERGY_TRANSITION_&_JUSTICE_MODEL/.env
 
+# One root folder for every result of the project: each section then exports
+# to <output_dir>/<section>/ (bib/, review/, topic_model/, topic_report/) and
+# its export_dir may be left blank. An explicit export_dir, as below, still
+# overrides it (a relative one is taken under output_dir).
+# output_dir:
+
 bib:
   # WoS source: either a local file (source: file) or the Expanded API
   # (source: api). Pick one. Switch to `source: api` once your API key
@@ -153,7 +159,19 @@ review: # LLM-based review
                                 # Overridable per reviewer.
   items_per_call : 25           # Articles sent per API call. Higher values reduce the number of calls
                                 # (backstory sent once per batch). Overridable per reviewer.
-  text_inputs : [title, abstract, keywords]
+  requests_per_minute:          # calls STARTED per minute, for the whole run. Blank uses
+                                # the provider's own quota (Albert: 10/min per key).
+                                # Shared by the reviewers on one provider+host.
+  timeout:                      # seconds to wait for ONE call. Blank uses the provider's
+                                # default: 120 for Albert, 600 for openai/anthropic, 6000
+                                # for litellm. A timed-out batch is re-sent whole, never split.
+
+  # ---- Deferred batch (half price, anthropic only; up to 24 h) -----------
+  # `pysyrev estimate config.yaml` prices both transports side by side.
+  use_batch_api: false
+  batch_poll_interval: 30.0     # seconds between status checks
+
+  text_inputs : [title, abstract, author_keywords]   # `keywords` matches no column: the canonical name is author_keywords
 #  input_description : article title/abstract/keywords
   inclusion_criteria : The scope of the study MUST include
                        the integration of justice aspects within
@@ -301,6 +319,7 @@ topic_model:
   # n_components, topic size, and min sample values
   # default = 10
   keep_n_results : 25
+  best_model_index : 0      # index in best_results.csv (0 = best ranked model)
 
   # ---- Desired number of topics -------------------
   # [min, max] band, the sole knob for topic granularity: the min_topic_size grid
@@ -360,7 +379,9 @@ topic_model:
 #
 topic_report:
 #   # Directory where the PDF and annex files will be written.
-   export_to: /home/benjaminpillot/Documents/PRO/ENERGY_TRANSITION_&_JUSTICE_MODEL/PYSYREV/REPORT/
+   export:
+     export_dir: /home/benjaminpillot/Documents/PRO/ENERGY_TRANSITION_&_JUSTICE_MODEL/PYSYREV/REPORT/
+     # formats: [pdf, html]  # pdf = printable document | html = one self-contained interactive page
 #
 #   # run_dir: leave blank to auto-detect the latest topic_model run.
 #   # run_dir: /path/to/TOPIC_MODELING/run_YYYY-MM-DD_HH-MM-SS/
@@ -378,7 +399,7 @@ topic_report:
 #   # ---- Section parameters ------------------------------------------------
    sections:
      topics:
-       n_repr_docs_per_topic: 5
+       n_repr_docs_per_topic: 5     # listed per topic, most typical first (c-TF-IDF similarity to the topic; no upper bound)
      # Coupling + co-citation + connectivity panels. Rendered automatically
      # whenever the reviewed corpus carries references (no enable flag). All
      # values below are the defaults — comment the whole block to use them.
@@ -408,8 +429,8 @@ topic_report:
            email: ${OPENALEX_EMAIL}   # polite pool (optional, recommended)
            cache: cache/reference_metadata.csv  # persists across runs (default: none)
            include_abstracts: false    # richer TF-IDF terms, much larger payload/cache (default: false)
-       connectivity:            # mean coupling between groups (both topic AND community panels are rendered)
-         scale: 1000            # rescales the tiny coupling values for readability
+       connectivity:            # observed/expected coupling between groups (topic AND community panels)
+         min_support: 10        # observations needed before a group's internal ratio is reported
      # Top countries / institutions / authors and their collaboration networks.
      # Rendered whenever the reviewed corpus carries the `actors` column (built
      # by the bib stage for every source — re-run bib on an older corpus). All
@@ -444,7 +465,14 @@ topic_report:
        dendrogram: false
      paper_selection:
        min_year: 2020
-       proportion_per_topic: 0.1
+       # Global reading budget, shared over the topics by eligible pool size; reviews
+       # spend it too, so it is the number of papers actually read. Uncomment to use
+       # it instead of proportion_per_topic below.
+       # budget: 50
+       # allocation: sqrt        # sqrt = big topic gets more, gap compressed | linear
+       # min_per_topic: 2        # floor, honoured even past budget
+       # max_per_topic:          # ceiling; blank = the topic's own pool
+       proportion_per_topic: 0.1   # used only when budget is unset
        selection_by: composite          # citations | random | coupling | co_citation | composite
        # composite = three-axis indicator (coupling centrality + citation
        # relevance + thematic representativeness), ranked per topic. Tune it here:
@@ -455,14 +483,49 @@ topic_report:
          #   weights: [1, 1, 1]       # (centrality, representativeness, relevance); omit for equal
          #   drop_current_year: true  # drop the incomplete current year from the cit/yr denominator
          #   current_year:            # reference year; blank = latest year in the corpus
+       # Reviews are added beside the ranking above, then ranked and capped on their own:
+       review:
+         enabled: true
+         detect: type_or_title         # type (document_type) | title | type_or_title
+         max_reviews_per_topic: 3      # historical cohort, best-first
+         relevance_mode: blend         # blend (cit/yr + raw citations) | cpy (cit/yr alone)
+         recent_years: 1               # reviews this recent bypass the ranking (0 = no cohort)
+         max_recent_reviews: 2         # that cohort's own cap, newest first
        export_annex: true
        annex_format: csv
+     # Original / disruptive / interdisciplinary papers pointed at by pySciSci's
+     # publication metrics, each checked by the `llm` below against its abstract.
+     # Rendered only once `openalex` is declared: uncomment it to switch the
+     # section on (OpenAlex requests + one LLM call per candidate).
+     frontier_papers:
+       families: [original, disruptive, interdisciplinary_fields, interdisciplinary_topics]
+       n_per_family: 10          # candidates per family — one LLM call each
+       disruption_scope: global  # global (CD index over OpenAlex, 3 count requests per paper)
+                                 # | local (corpus citations only; mostly negative on a review)
+       min_citations: 5          # citing papers before a disruption index is ranked
+       min_refs: 5               # references of a known journal / field for Uzzi / diversity
+       field_level: subfield     # OpenAlex level of the fields: topic | subfield | field | domain
+       background: true          # widen Uzzi's null with OpenAlex articles around the corpus
+       background_size: 400
+       uzzi_samples: 10          # shuffled networks of Uzzi's null
+       verify: true              # ask the LLM of the `llm` section
+       scope: justice in models and modelling approaches of the energy transition
+                                 # the review's subject, for the LLM (blank: review.inclusion_criteria)
+       min_llm_tokens: 4000      # least output budget per answer (reasoning models need room)
+       show_verdicts: [confirmed, partly, undetermined, refuted]   # listed in the family tables
+       export_annex: true        # frontier_metrics.csv + frontier_candidates.csv
+#       openalex:
+#         api_key: ${OPENALEX_API_KEY}   # required
+#         email: ${OPENALEX_EMAIL}       # polite pool (optional)
+#         cache_dir:              # blank → <topic-model run>/frontier_papers/
 
 
 # =============================================================================
 # llm — LLM topic labelling (optional)
 # =============================================================================
-# When present, an LLM generates a human-readable label for each topic.
+# When present, an LLM generates human-readable labels — for each BERTopic
+# topic and for each bibliographic-coupling community — and checks the
+# frontier papers candidates. Labels are cached under the run dir.
 # Remove or comment out this block to skip LLM labelling.
 #
 llm:
@@ -472,3 +535,9 @@ llm:
    max_tokens: 200
    temperature: 0.3
    n_repr_docs_for_labeling: 10
+   # max_retries: 2
+   # max_concurrent_requests: 5
+   # requests_per_minute:    # blank → provider default (Albert: 10). Shared with
+   #                         # the review's quota when both run on the same key.
+   # timeout:                # seconds per call; blank → provider default
+   # system_prompt:          # override the default system prompt
