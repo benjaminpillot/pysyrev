@@ -90,6 +90,35 @@ class TestLabelClusters:
         assert "solar" in captured["user"]      # terms present too
 
 
+    def test_the_client_is_closed_inside_its_loop(self, monkeypatch):
+        """Each labelling runs its own asyncio.run: a client left open is
+        closed by the garbage collector on a dead loop ("Event loop is
+        closed")."""
+        from pysyrev.core import llm
+        from pysyrev.core.llm import labeling
+        closed = []
+
+        class _Closing(_FakeProvider):
+            async def aclose(self):
+                closed.append(not asyncio.get_running_loop().is_closed())
+
+        monkeypatch.setattr(labeling, "_make_provider", lambda *a, **k: _Closing())
+        llm.label_clusters({0: ["solar"]}, self._config())
+        llm.label_clusters({1: ["wind"]}, self._config())
+        assert closed == [True, True]
+
+    def test_real_sdk_clients_close_cleanly(self):
+        from pysyrev.core.llm.providers import _make_provider
+
+        async def run():
+            # ollama: the OpenAI SDK client (as albert) without an API key.
+            p = _make_provider("ollama", "http://localhost:1", timeout=1)
+            await p.aclose()
+            return p._client.is_closed()
+
+        assert asyncio.run(run())
+
+
 class TestCommunityReprTitles:
 
     def test_top_strength_titles_per_community(self):

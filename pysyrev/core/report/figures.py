@@ -48,6 +48,7 @@ def matrix_heatmap(z: np.ndarray,
                    colorscale: str = _COLORSCALE,
                    zmin: Optional[float] = 0.0,
                    zmax: Optional[float] = None,
+                   colorbar_ticks: Optional[Tuple[Sequence[float], Sequence[str]]] = None,
                    cell: Tuple[int, int] = _SQUARE_CELL,
                    pad: Tuple[int, int] = _SQUARE_PAD,
                    minimum: Tuple[int, int] = _SQUARE_MINIMUM):
@@ -81,6 +82,9 @@ def matrix_heatmap(z: np.ndarray,
         Colour-scale bounds. ``zmax=None`` lets the data set the upper bound, so
         contrast covers the range the matrix actually occupies rather than a
         theoretical maximum.
+    colorbar_ticks : (values, labels), optional
+        Where the colour bar is graduated and what it reads there — for a
+        scale on a transform of the quantity (a log, say), the quantity itself.
     cell, pad, minimum : (int, int)
         Size rule, as ``(width, height)`` pairs: the figure is
         ``max(minimum, cell * n + pad)`` on each axis, with *n* the number of
@@ -102,10 +106,13 @@ def matrix_heatmap(z: np.ndarray,
         text = [["" if not np.isfinite(v) else text_format(v) for v in row]
                 for row in annotate]
 
+    colorbar = dict(title=colorbar_title, thickness=_COLORBAR_WIDTH)
+    if colorbar_ticks is not None:
+        colorbar.update(tickvals=list(colorbar_ticks[0]),
+                        ticktext=list(colorbar_ticks[1]))
     heatmap_kwargs = dict(
         z=z, x=list(x_labels), y=list(y_labels),
-        colorscale=colorscale, zmin=zmin, zmax=zmax,
-        colorbar=dict(title=colorbar_title, thickness=_COLORBAR_WIDTH),
+        colorscale=colorscale, zmin=zmin, zmax=zmax, colorbar=colorbar,
     )
     if text is not None:
         heatmap_kwargs.update(text=text, texttemplate="%{text}",
@@ -134,11 +141,31 @@ def _ratio_text(v: float) -> str:
     return f"{v:.0f}" if v >= 10 else f"{v:.2g}"
 
 
+def _ratio_ticks(lo: float, hi: float):
+    """Colour-bar graduation for a log10 scale running from *lo* to *hi*:
+    ratios on the 1-2-5 sequence (decades alone when those are too many),
+    placed at their log10 and labelled as ratios — ``0.1×``, ``1×``, ``20×``.
+    """
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return None
+    eps = 1e-9
+    decades = range(int(np.floor(lo)) - 1, int(np.ceil(hi)) + 1)
+    pick = [m * 10.0 ** d for d in decades for m in (1, 2, 5)]
+    pick = [v for v in pick if lo - eps <= np.log10(v) <= hi + eps]
+    if len(pick) > 7:
+        pick = [v for v in pick if np.isclose(v, 10.0 ** np.round(np.log10(v)))]
+    if not pick:                       # a range narrower than one 1-2-5 step
+        pick = [10.0 ** lo, 10.0 ** hi] if hi > lo + eps else [10.0 ** lo]
+    return ([float(np.log10(v)) for v in pick],
+            [f"{v:.2g}×" if v < 1 or not float(v).is_integer() else f"{v:.0f}×"
+             for v in pick])
+
+
 def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
                              baseline: Optional[float] = None,
                              title: Optional[str] = None,
                              colorbar_title: str = "mean coupling",
-                             ratio: bool = False):
+                             ratio: bool = False, directed: bool = False):
     """Inter-group connectivity matrix.
 
     ``M[i,j]`` is the weight between groups *i* and *j* (diagonal = internal
@@ -151,17 +178,22 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
     :func:`~pysyrev.core.networks.connectivity.inter_cluster_enrichment`), which
     spans orders of magnitude around a baseline of 1: colour then runs on
     ``log10(M)`` so a modest block stays distinguishable beside an extreme one,
-    while the cells and the hover keep showing the ratio itself.
+    while the cells, the hover and the colour bar keep showing the ratio itself.
+
+    With ``directed=True`` the matrix is not symmetric: rows act on columns
+    (rows cite, columns are cited), which the axis titles and the hover say.
     """
+    arrow = "→" if directed else "↔"
+    axes = (dict(y_title="Citing", x_title="Cited") if directed else {})
     subtitle = f"  (corpus baseline {baseline:.2f})" if baseline is not None else ""
     heading  = (title + subtitle) if title else (subtitle.strip() or None)
     if not ratio:
         return matrix_heatmap(
             M, labels, labels,
             text_format=lambda v: f"{v:.1f}",
-            hovertemplate="%{y} ↔ %{x}: %{z:.2f}<extra></extra>",
+            hovertemplate=f"%{{y}} {arrow} %{{x}}: %{{z:.2f}}<extra></extra>",
             colorbar_title=colorbar_title,
-            title=heading,
+            title=heading, **axes,
         )
 
     M = np.asarray(M, dtype=float)
@@ -175,15 +207,108 @@ def plot_connectivity_matrix(M: np.ndarray, labels: List[str],
         # data (a value the caller withheld) and must stay a gap.
         z = np.where(M > 0, np.log10(np.where(M > 0, M, 1.0)), floor)
         z = np.where(np.isnan(M), np.nan, z)
+    ticks = (_ratio_ticks(floor, float(np.nanmax(z)))
+             if floor is not None else None)
     return matrix_heatmap(
         z, labels, labels,
         text_format=_ratio_text,
         text_values=M,
-        hovertemplate="%{y} ↔ %{x}: %{text}× expected<extra></extra>",
+        hovertemplate=f"%{{y}} {arrow} %{{x}}: %{{text}}× expected<extra></extra>",
         colorbar_title=colorbar_title,
         zmin=floor,
-        title=heading,
+        colorbar_ticks=ticks,
+        title=heading, **axes,
     )
+
+
+# Below 1× a pale red, above it a blue that deepens: over-representation is
+# what tells a school, under-representation stays visible but quiet.
+_DIVERGING = [[0.0, "#f4a582"], [0.5, "#f7f7f7"], [0.75, "#4393c3"], [1.0, "#053061"]]
+
+_READINGS = {
+    "specialization": ("specialization (obs/exp)", "Specialization"),
+    "profile":        ("share of the row's papers", "Row profile"),
+    "topic_share":    ("share of the topic's papers", "Share of topic"),
+}
+
+
+def plot_actor_topic_matrix(counts: np.ndarray, readings: dict,
+                            row_labels: List[str], col_labels: List[str],
+                            metric: str = "specialization",
+                            row_title: str = "", col_title: str = "Topic"):
+    """Actor (or group) × topic matrix, with a button per reading.
+
+    *counts* are the papers behind each cell, written in it; *readings* maps
+    ``specialization`` / ``profile`` / ``topic_share`` to a matrix of the same
+    shape, *metric* is the one shown first. Specialization runs on a diverging
+    log₁₀ scale centred on 1× (the corpus average: blue above, pale red
+    below); the
+    shares on a linear one. Cells
+    without a paper are gaps. The hover gives every reading; the buttons (HTML
+    only — the PDF keeps the first reading) switch the colour.
+    """
+    counts = np.asarray(counts, dtype=float)
+    empty = counts <= 0
+
+    def _colour(key):
+        M = np.where(empty, np.nan, np.asarray(readings[key], dtype=float))
+        if key != "specialization":
+            hi = float(np.nanmax(M)) if np.isfinite(M).any() else 1.0
+            return dict(z=M, zmin=0.0, zmax=hi, tickvals=None, ticktext=None,
+                        tickformat=".0%", colorscale=_COLORSCALE)
+        pos = M[np.isfinite(M) & (M > 0)]
+        if not pos.size:
+            return dict(z=M, zmin=None, zmax=None, tickvals=None, ticktext=None,
+                        tickformat="", colorscale=_DIVERGING)
+        # Symmetric about 1×, sized on the strongest over-representation: what
+        # tells a school. Rarer under-representation saturates in red.
+        m = max(float(np.log10(pos.max())), 0.1)
+        ticks = _ratio_ticks(-m, m)
+        return dict(z=np.clip(np.log10(M), -m, m), zmin=-m, zmax=m,
+                    tickvals=ticks[0] if ticks else None,
+                    ticktext=ticks[1] if ticks else None, tickformat="",
+                    colorscale=_DIVERGING)
+
+    first = _colour(metric)
+    fig = matrix_heatmap(
+        first["z"], col_labels, row_labels,
+        text_format=lambda v: f"{int(v)}", text_values=np.where(empty, np.nan, counts),
+        colorbar_title=_READINGS[metric][0], zmin=first["zmin"], zmax=first["zmax"],
+        colorbar_ticks=((first["tickvals"], first["ticktext"])
+                        if first["tickvals"] is not None else None),
+        x_title=col_title, y_title=row_title, colorscale=first["colorscale"],
+        cell=(62, 24), pad=(320, 230), minimum=(620, 380),
+    )
+    custom = np.dstack([counts] + [np.asarray(readings[k], dtype=float)
+                                   for k in ("specialization", "profile", "topic_share")])
+    fig.update_traces(
+        customdata=custom, hoverongaps=False,
+        hovertemplate=("%{y} × %{x}<br>Papers: %{customdata[0]:.0f}<br>"
+                       "Specialization: %{customdata[1]:.2f}×<br>"
+                       "Share of the row's papers: %{customdata[2]:.0%}<br>"
+                       "Share of the topic's papers: %{customdata[3]:.0%}"
+                       "<extra></extra>"))
+    if first["tickformat"]:
+        fig.update_traces(colorbar_tickformat=first["tickformat"])
+
+    buttons = []
+    for key in readings:
+        c = _colour(key)
+        buttons.append(dict(label=_READINGS[key][1], method="restyle", args=[{
+            "z": [c["z"].tolist()], "zmin": [c["zmin"]], "zmax": [c["zmax"]],
+            "colorscale": [c["colorscale"]],
+            "colorbar.title.text": [_READINGS[key][0]],
+            "colorbar.tickvals": [c["tickvals"]], "colorbar.ticktext": [c["ticktext"]],
+            "colorbar.tickformat": [c["tickformat"]],
+        }]))
+    fig.update_layout(
+        updatemenus=[dict(type="buttons", direction="right", showactive=True,
+                          active=list(readings).index(metric), buttons=buttons,
+                          x=0, xanchor="left", y=-0.02, yanchor="top",
+                          pad=dict(t=4), font=dict(size=11))],
+        margin=dict(l=20, r=20, t=70, b=60),
+    )
+    return fig
 
 
 def plot_similarity_matrix(M: np.ndarray, labels: List[str],

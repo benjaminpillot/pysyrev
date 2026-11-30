@@ -30,7 +30,9 @@ Features
   search, ranked by coherence scores
 - **Bibliographic network panels** — coupling and co-citation networks (Salton
   similarity + Leiden communities, readable backbone layout) cross-coloured by
-  BERTopic topic, plus an inter-topic connectivity matrix
+  BERTopic topic, plus an inter-topic connectivity matrix; direct citations
+  between corpus documents as a historiograph, a main path and citation flow
+  matrices between topics and between coupling communities
 - **Sleeping beauties** — works the field ignored for years, then
   rediscovered: the references the corpus cites most and the corpus documents,
   scored with the beauty coefficient of Ke et al. (PNAS 2015) on their whole

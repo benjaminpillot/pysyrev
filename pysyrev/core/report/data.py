@@ -177,10 +177,11 @@ def build_report_data(run_dir: str,
     _add("topics", _topics(sec.topics), _topics)
     n += 1
 
-    # Compute the coupling and co-citation networks once from the reviewed
-    # dataset's raw references — shared by the networks section and by
-    # network-based paper selection.
+    # Compute the coupling, co-citation and citation networks once from the
+    # reviewed dataset's raw references — shared by the networks section and by
+    # the paper selection.
     _doc_df = _networks_df = _coupling_result = _cocitation_result = None
+    _citation_result = None
     if not coupling_dataset:
         print("[report] networks skipped: no coupling dataset was provided "
               "(topic_model.doc_dataset is empty/unresolved) — the networks, "
@@ -230,6 +231,12 @@ def build_report_data(run_dir: str,
             except Exception as e:
                 print(f"[report] co-citation network skipped: {e!r}")
                 _cocitation_result = None
+            try:
+                from pysyrev.core.networks import build_citation
+                _citation_result = build_citation(_networks_df, ref_col=ref_col)
+            except Exception as e:
+                print(f"[report] citation network skipped: {e!r}")
+                _citation_result = None
 
     # Human-readable labels for the communities of both networks, via the same
     # LLM used for topics. Computed once and cached (keyed on a hash of the
@@ -248,7 +255,8 @@ def build_report_data(run_dir: str,
                 _networks_df, _coupling_result, _cocitation_result,
                 bertopic_results, topic_labels, cfg, export_to, n,
                 cluster_labels=_cluster_labels,
-                cocitation_labels=_cocitation_labels)
+                cocitation_labels=_cocitation_labels,
+                citation_result=_citation_result)
 
         section = _optional_section("networks", _networks, sec.bib_network, export_to)
         if section is not None:
@@ -266,7 +274,9 @@ def build_report_data(run_dir: str,
 
     def _actors(cfg, export_to=None, n=n):
         return _build_actors_section(_doc_df, cfg, export_to, n,
-                                     network_cache=_actor_networks)
+                                     network_cache=_actor_networks,
+                                     bertopic_results=bertopic_results,
+                                     topic_labels=topic_labels)
 
     section = _optional_section("actors", _actors, sec.actors, export_to)
     if section is not None:
@@ -330,16 +340,24 @@ def build_report_data(run_dir: str,
         _add("topic_similarity", section)
         n += 1
 
-    # 6. Paper selection
-    section = _optional_section(
-        "paper selection", _build_paper_selection_section,
-        bertopic_results, topic_info, topic_labels, sec.paper_selection, export_to, n,
-        coupling_result=_coupling_result,
-        cocitation_result=_cocitation_result,
-        ranking=_ranking,
-    )
+    # 6. Paper selection. Everything it ranks on is computed above, so a rebuild
+    # only rescores; it writes no annex (export_to=None), like every live rebuild.
+    _local_citations = (dict(zip(_citation_result.node_ids,
+                                 _citation_result.local_citations.tolist()))
+                        if _citation_result is not None else None)
+
+    def _papers(cfg, export_to=None, n=n):
+        return _build_paper_selection_section(
+            bertopic_results, topic_info, topic_labels, cfg, export_to, n,
+            coupling_result=_coupling_result,
+            cocitation_result=_cocitation_result,
+            ranking=_ranking,
+            local_citations=_local_citations)
+
+    section = _optional_section("paper selection", _papers, sec.paper_selection,
+                                export_to)
     if section is not None:
-        _add("paper_selection", section)
+        _add("paper_selection", section, _papers)
         n += 1
 
     # 7. Technical appendix

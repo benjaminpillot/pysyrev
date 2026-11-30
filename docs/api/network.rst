@@ -1,7 +1,7 @@
 Bibliographic networks
 ======================
 
-Bibliographic coupling and co-citation networks are no longer a pipeline stage:
+Bibliographic coupling, co-citation and direct citation are no longer a pipeline stage:
 they are recomputed from the reviewed corpus' references while the report is
 generated, and rendered as panels of the ``topic_report`` section. The functions
 below are the building blocks, usable on their own from a notebook.
@@ -9,7 +9,9 @@ below are the building blocks, usable on their own from a notebook.
 Both network types share the same machinery — a similarity matrix, Leiden
 communities, a force layout and a backbone of the strongest edges — and differ
 only in what the matrix counts: shared *references* for coupling, shared
-*citers* for co-citation.
+*citers* for co-citation. Direct citation is apart: a directed link from a
+corpus document to a corpus document it cites, read along time and topics
+rather than clustered.
 
 Result bundle
 -------------
@@ -32,6 +34,22 @@ Co-citation
 .. autofunction:: pysyrev.core.networks.frequent_references
 .. autofunction:: pysyrev.core.networks.reference_texts
 .. autofunction:: pysyrev.core.networks.cluster_profiles
+
+Direct citation
+---------------
+
+.. autoclass:: pysyrev.core.networks.CitationResult
+   :members:
+
+.. autofunction:: pysyrev.core.networks.build_citation
+.. autofunction:: pysyrev.core.networks.citation_flows
+.. autofunction:: pysyrev.core.networks.flow_profiles
+.. autofunction:: pysyrev.core.networks.historiograph_nodes
+
+.. autoclass:: pysyrev.core.networks.MainPathResult
+   :members:
+
+.. autofunction:: pysyrev.core.networks.main_path
 
 Shared machinery
 ----------------
@@ -58,5 +76,6 @@ Figures
 -------
 
 .. autofunction:: pysyrev.core.networks.plot_network
+.. autofunction:: pysyrev.core.networks.plot_historiograph
 .. autofunction:: pysyrev.core.networks.plot_connectivity_matrix
 .. autofunction:: pysyrev.core.networks.plot_crosstab_heatmap

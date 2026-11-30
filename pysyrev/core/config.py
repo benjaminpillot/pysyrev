@@ -954,6 +954,36 @@ class CocitationPanelConfig(ConfigField):
 
 
 @dataclass
+class CitationPanelConfig(ConfigField):
+    """Direct-citation panels (corpus document → corpus document).
+
+    The historiograph draws the *top_n* documents the corpus cites most, by
+    year and topic, with the citations between them; the *n_labels* most cited
+    are named. The flow matrices (between topics, between coupling communities)
+    use every citation. With *main_path*, the
+    main path panel draws the chains of citations most of the field's lineage
+    runs through (search path counts): the global main path plus the best path
+    through each of the *key_routes* heaviest citations (0 = global path alone).
+    """
+    top_n:      int  = 50     # documents drawn in the historiograph
+    n_labels:   int  = 15     # of which the most locally cited are named
+    main_path:  bool = True   # main path panel
+    key_routes: int  = 5      # heaviest citations whose best path joins the global one
+
+    def __post_init__(self):
+        super().__post_init__()
+        for name, low in (("top_n", 1), ("n_labels", 0), ("key_routes", 0)):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, int) or v < low:
+                raise ValueError(f"bib_network.citation.{name} must be a "
+                                 f"{'positive' if low else 'non-negative'} "
+                                 f"integer, got {v!r}")
+        if not isinstance(self.main_path, bool):
+            raise ValueError(f"bib_network.citation.main_path must be true or "
+                             f"false, got {self.main_path!r}")
+
+
+@dataclass
 class ConnectivityConfig(ConfigField):
     """Inter-group connectivity matrix panels (rendered for BOTH topic and
     community groupings).
@@ -980,18 +1010,23 @@ class BibNetworkSectionConfig(ConfigField):
     The coupling and co-citation networks are recomputed from the reviewed
     dataset's raw references (Salton / co-citation matrix → Leiden communities →
     backbone layout). Coupling is coloured by BERTopic topic to reveal the topic
-    mix of each community; co-citation by Leiden community by default. Like every
+    mix of each community; co-citation by Leiden community by default. The
+    direct citations between corpus documents add a historiograph, a main path
+    and citation flow matrices between topics and between coupling communities
+    (:class:`CitationPanelConfig`). Like every
     other report section, the panels render whenever their prerequisite is met —
     here, a reviewed dataset carrying a ``references`` column.
     """
     coupling:     CouplingPanelConfig   = None
     cocitation:   CocitationPanelConfig = None
+    citation:     CitationPanelConfig   = None
     connectivity: ConnectivityConfig    = None
 
     def __post_init__(self):
         super().__post_init__()
         self.coupling     = _with_defaults(CouplingPanelConfig, self.coupling, 'coupling')
         self.cocitation   = _with_defaults(CocitationPanelConfig, self.cocitation, 'cocitation')
+        self.citation     = _with_defaults(CitationPanelConfig, self.citation, 'citation')
         self.connectivity = _with_defaults(ConnectivityConfig, self.connectivity, 'connectivity')
 
 
@@ -1027,9 +1062,15 @@ class ActorNetworkConfig(ConfigField):
     # Node opacity: 1 hides the edges under the nodes; below 1 they show
     # through (Plotly's own default for sized markers is 0.7).
     node_opacity:     float = 1.0
+    # Node colour: its Leiden community, or its dominant topic (the topic of
+    # most of its papers) — whether collaboration follows the topics.
+    color_by:         str   = "community"   # "community" | "topic"
 
     def __post_init__(self):
         super().__post_init__()
+        if self.color_by not in ("community", "topic"):
+            raise ValueError("actors.network.color_by must be 'community' or "
+                             f"'topic', got {self.color_by!r}")
         if not 0 < self.node_opacity <= 1:
             raise ValueError("actors.network.node_opacity must be in (0, 1], "
                              f"got {self.node_opacity!r}")
@@ -1054,6 +1095,37 @@ class ActorNetworkConfig(ConfigField):
 
 
 @dataclass
+class ActorTopicsConfig(ConfigField):
+    """Actors × topics (``…actors.topics``), per level in *levels*.
+
+    The *max_actors* actors with at least *min_papers* papers in a topic, as a
+    heatmap coloured by *metric* (``specialization``: observed / expected,
+    ``profile``: share of the actor's papers, ``topic_share``: share of the
+    topic's papers); the collaboration communities × topics ("schools"); and
+    the *leading_per_topic* first actors of each topic.
+    """
+    enabled:           bool = True
+    levels:            List[str] = field(default_factory=lambda: ["institution", "author"])
+    max_actors:        int  = 30
+    min_papers:        int  = 3
+    metric:            str  = "specialization"  # "specialization" | "profile" | "topic_share"
+    leading_per_topic: int  = 5
+
+    def __post_init__(self):
+        super().__post_init__()
+        bad = [lv for lv in self.levels if lv not in ("author", "institution", "country")]
+        if bad:
+            raise ValueError(f"actors.topics.levels: unknown level(s) {bad}; "
+                             "expected author, institution, country")
+        if self.metric not in ("specialization", "profile", "topic_share"):
+            raise ValueError("actors.topics.metric must be 'specialization', "
+                             f"'profile' or 'topic_share', got {self.metric!r}")
+        if self.max_actors < 1 or self.min_papers < 1 or self.leading_per_topic < 1:
+            raise ValueError("actors.topics needs max_actors, min_papers and "
+                             "leading_per_topic >= 1")
+
+
+@dataclass
 class ActorsSectionConfig(ConfigField):
     """Actors section: who drives the literature (authors, institutions, countries).
 
@@ -1067,10 +1139,12 @@ class ActorsSectionConfig(ConfigField):
     top_n:   int = 15
     sort_by: str = "papers"              # "papers" | "fractional" | "citations"
     network: ActorNetworkConfig = None
+    topics:  ActorTopicsConfig = None
 
     def __post_init__(self):
         super().__post_init__()
         self.network = _with_defaults(ActorNetworkConfig, self.network, 'network')
+        self.topics = _with_defaults(ActorTopicsConfig, self.topics, 'topics')
         bad = [lv for lv in self.levels if lv not in ("author", "institution", "country")]
         if bad:
             raise ValueError(f"actors.levels: unknown level(s) {bad}; "
@@ -1187,6 +1261,10 @@ class CompositeConfig(ConfigField):
     aggregate:         str  = "mean"    # "mean" | "gmean" | "chebyshev"
     weights:           Union[None, List[float]] = None  # (centrality, representativeness, relevance); None = equal
     relevance_mode:    str  = "blend"   # "blend" (cit/yr + raw citations) | "cpy" (cit/yr alone)
+    # Share of the relevance axis given to local citations (by corpus documents),
+    # read the same way as the global ones; 0 = global citations alone. Needs the
+    # citation network, i.e. references in the reviewed dataset.
+    local_weight:      float = 0.5
     drop_current_year: bool = True      # drop the incomplete current year from the cit/yr denominator
     current_year:      Union[None, int] = None  # reference year; None = latest year in the corpus
     split_current_year: bool = False    # separate current-year "research fronts" (2-axis) from the historical 3-axis list
@@ -1198,6 +1276,12 @@ class CompositeConfig(ConfigField):
                 "paper_selection.composite.weights must have exactly 3 values "
                 "(centrality, representativeness, relevance)"
             )
+        if (isinstance(self.local_weight, bool)
+                or not isinstance(self.local_weight, (int, float))
+                or not 0 <= self.local_weight <= 1):
+            raise ValueError(
+                "paper_selection.composite.local_weight must be a number in "
+                f"[0, 1], got {self.local_weight!r}")
 
 
 @dataclass

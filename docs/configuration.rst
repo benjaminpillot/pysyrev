@@ -1353,6 +1353,62 @@ not here.
 
          Thinnest and thickest edge, in pixels (``linear`` scale only).
 
+      ``bib_network.citation``
+
+         Direct citations between corpus documents: a reference cites a corpus
+         document when it carries its OpenAlex id or its DOI (a WoS reference
+         without a DOI matches nothing).  Panels follow the co-citation
+         network: a **historiograph** (the most locally cited documents by year
+         and topic, with the citations between them), the **main path** (the
+         chains of citations the field's lineage runs through) and the
+         **citation flows**, between topics and between coupling communities:
+         a group × group matrix of citations, rows citing and columns cited,
+         scored as observed / expected against a quasi-independence null that
+         keeps the citations each group gives to and receives from the others
+         (the diagonal is left out), with each group's citations kept, given
+         and received, its median year and its role (source, importer,
+         two-way).  A group exchanging fewer than ``connectivity.min_support``
+         citations with the others gets no role.
+         Each document's *local citations* — the corpus documents citing it —
+         also appear in the paper selection, and weigh in its relevance axis
+         (``paper_selection.composite.local_weight``).
+
+         ``citation.top_n``
+            :Type: ``int``
+            :Default: ``50``
+
+            Documents drawn in the historiograph: the ones the corpus cites
+            most.
+
+         ``citation.n_labels``
+            :Type: ``int``
+            :Default: ``15``
+
+            Of those, the most cited are named (first author and year) on the
+            graph; every node has its full hover.
+
+         ``citation.main_path``
+            :Type: ``bool``
+            :Default: ``true``
+
+            Add the **main path** panel.  Read against the citations, the
+            network is a set of paths along which knowledge flows, from the
+            documents citing nothing in the corpus to those the corpus does not
+            cite.  The *search path count* (SPC) of a citation is the share of
+            those paths running through it; the global main path is the chain
+            whose citations carry the largest total SPC.  Citations that close
+            a cycle (two documents citing each other) are set aside first, the
+            later-to-earlier direction kept.
+
+         ``citation.key_routes``
+            :Type: ``int``
+            :Default: ``5``
+
+            The citations of highest SPC whose best source-to-sink chain is
+            added to the global main path (key-route main path), so a field
+            with several lineages shows them all.  ``0`` keeps the global main
+            path alone.
+
       ``bib_network.connectivity``
 
          Inter-community and inter-topic connectivity matrices.  Each block is
@@ -1510,6 +1566,61 @@ not here.
             Node opacity, in ``(0, 1]``.  Nodes are always drawn above the
             edges; at ``1.0`` they hide them, below it the edges show through
             (Plotly's own default for sized markers is ``0.7``).
+
+         ``network.color_by``
+            :Type: ``str``
+            :Default: ``community``
+            :Values: ``community``, ``topic``
+
+            Node colour: the Leiden community, or the actor's dominant topic
+            (the topic of most of its papers).
+
+      ``actors.topics``
+
+         Actors × topics, one "<level> and topics" subsection per level: a
+         heatmap of the most active actors against the topics, grouped by
+         collaboration community; the collaboration communities × topics with
+         a **Schools** table (main members, main topics, focus); and the
+         leading actors of each topic.  A paper counts once per actor, topic
+         outliers left out.  **Specialization** = (share of the actor's papers
+         in the topic) / (share of the topic in the corpus): ``1×`` is the
+         average.  The HTML buttons switch to the actor's profile or its share
+         of the topic.  **Focus** = 1 − normalised entropy of a community's
+         topics (1 = a single topic).
+
+         ``topics.enabled``
+            :Type: ``bool``
+            :Default: ``true``
+
+         ``topics.levels``
+            :Type: list of ``str``
+            :Default: ``[institution, author]``
+            :Values: any of ``country``, ``institution``, ``author``
+
+         ``topics.metric``
+            :Type: ``str``
+            :Default: ``specialization``
+            :Values: ``specialization``, ``profile``, ``topic_share``
+
+            The reading the heatmaps open on (and the PDF shows).
+
+         ``topics.max_actors``
+            :Type: ``int``
+            :Default: ``30``
+
+            Actors in the heatmap: the most active.
+
+         ``topics.min_papers``
+            :Type: ``int``
+            :Default: ``3``
+
+            Papers with a topic an actor needs to enter the heatmap.
+
+         ``topics.leading_per_topic``
+            :Type: ``int``
+            :Default: ``5``
+
+            Actors listed per topic.
 
    ``sections.temporal``
 
@@ -1720,6 +1831,19 @@ not here.
             ``blend`` mixes citations per year with raw citations, so an old
             landmark is not beaten by a recent paper with a good rate;
             ``cpy`` uses citations per year alone.
+
+         ``composite.local_weight``
+            :Type: ``float`` in ``[0, 1]``
+            :Default: ``0.5``
+
+            Share of the relevance axis given to the *local* citations — the
+            corpus documents citing the paper — read the same way as the global
+            ones (per year, blended with the raw count under ``blend``):
+            relevance = (1 − w) · global + w · local.  A paper widely cited
+            elsewhere but seldom by this field then ranks lower than its global
+            count suggests.  ``0`` keeps the global citations alone.  Needs the
+            citation network, hence references in the reviewed dataset;
+            without it the relevance is global only.
 
          ``composite.drop_current_year``
             :Type: ``bool``

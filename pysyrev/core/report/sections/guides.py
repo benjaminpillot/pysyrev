@@ -42,7 +42,7 @@ def topics_guide(ranked: bool, labelled: bool) -> dict:
 
 def networks_guide(cfg) -> dict:
     return _box(
-        "Two views of the corpus' reference lists.",
+        "Three views of the corpus' reference lists.",
         "<br/>• <b>Bibliographic coupling</b> links two corpus documents that cite the "
         "same works — strength = shared references / √(references of each). It "
         "groups papers that build on the same basis today: research fronts.",
@@ -50,7 +50,21 @@ def networks_guide(cfg) -> dict:
         f"together (works cited by at least {cfg.cocitation.min_ref_freq} "
         "documents) — strength = co-citing documents / √(citations of each). It "
         "reveals the intellectual base the field stands on.",
-        "<br/>In both networks, communities are found with the Leiden algorithm "
+        "<br/>• <b>Direct citation</b> links a corpus document to the corpus "
+        "documents it cites. It has a direction and a date: the "
+        f"<b>historiograph</b> draws the {cfg.citation.top_n} documents the "
+        "corpus cites most along time and topics, "
+        + ("the <b>main path</b> the chain of citations most of the field's "
+           "lineage runs through — a citation's <b>search path count</b> (SPC) "
+           "is the share of all chains from the oldest documents to the newest "
+           "passing through it"
+           + (f", the {cfg.citation.key_routes} citations of highest SPC adding "
+              "their own best chains (key routes)" if cfg.citation.key_routes else "")
+           + " — " if cfg.citation.main_path else "")
+        + "and the <b>citation flows</b> show which topics, and which coupling "
+        "communities, draw on which. A "
+        "document's <b>local citations</b> count the corpus documents citing it.",
+        "<br/>In the coupling and co-citation networks, communities are found with the Leiden algorithm "
         "(resolutions swept, the partition with the best modularity kept); "
         "communities too small to report form an unassigned tail. A node's "
         "<b>strength</b> is the sum of its link weights. The layout is "
@@ -64,7 +78,7 @@ def networks_guide(cfg) -> dict:
     )
 
 
-def actors_guide(cfg) -> dict:
+def actors_guide(cfg, topics: bool = False) -> dict:
     sort_text = {
         "papers": "the number of papers they sign (full counting: a paper counts "
                   "once for each of its actors)",
@@ -82,12 +96,21 @@ def actors_guide(cfg) -> dict:
         f"at most); node area follows {net.size_by}, edge width the number of "
         "co-signed papers."
         if net.enabled else "")
+    tc = cfg.topics
+    topics_text = (
+        "The <b>… and topics</b> panels cross the actors with the topics: which "
+        "topics each actor works on, who signs each topic, and the "
+        "<b>schools</b> — collaboration communities that also share their "
+        "topics. <b>Specialization</b> compares an actor's share of papers in a "
+        "topic with the topic's share of the corpus (1× = average)."
+        if topics and tc.enabled and tc.levels else "")
     return _box(
         f"Rankings order actors by {sort_text}; the table also gives the other "
         "counts, the share of the papers they sign and their active years. A "
         "country or institution is credited once per paper, however many of its "
         "authors sign it.",
         network_text,
+        topics_text,
     )
 
 
@@ -165,7 +188,7 @@ def topic_similarity_guide() -> dict:
     )
 
 
-def paper_selection_guide(cfg, composite_used: bool) -> dict:
+def paper_selection_guide(cfg, composite_used: bool, local_used: bool = False) -> dict:
     budget = (
         f"A reading budget of {cfg.budget} papers is shared among the topics "
         f"({'by the square root of' if cfg.allocation == 'sqrt' else 'in proportion to'} "
@@ -178,6 +201,12 @@ def paper_selection_guide(cfg, composite_used: bool) -> dict:
         comp = cfg.composite
         relevance = ("citations per year" if comp.relevance_mode == "cpy" else
                      "the mean of citations per year and raw citations")
+        local = (
+            " Citations are counted twice and blended: those from anywhere, and "
+            "the <i>local</i> ones, from the documents of the corpus (column "
+            f"Loc.), which weigh {comp.local_weight:.0%} of the axis — a paper "
+            "widely cited elsewhere but seldom by this field ranks lower than "
+            "its global count suggests." if local_used else "")
         aggregate = {
             "mean": "their (weighted) mean — a weak axis can be made up by "
                     "strong ones",
@@ -197,7 +226,7 @@ def paper_selection_guide(cfg, composite_used: bool) -> dict:
             "references with the rest of the corpus.",
             f"<br/>• <b>Relevance (Rel.)</b> — citation impact: {relevance}, counted "
             "over complete years only, so a recent paper is not penalised for "
-            "the year still running. Papers of the current year have no "
+            f"the year still running.{local} Papers of the current year have no "
             "complete year: their relevance is n.d. and they are scored on the "
             "two other axes.",
             "<br/>• <b>Typicality (Typ.)</b> — how prototypical the paper's wording is "
@@ -232,6 +261,8 @@ def paper_selection_guide(cfg, composite_used: bool) -> dict:
     return _box(
         "A reading list: the papers of each topic most worth reading first.",
         scope, *ranking, reviews,
+        "<br/><b>Cit.</b> counts a paper's citations anywhere; <b>Loc.</b>, when "
+        "shown, the corpus documents citing it — its weight in this field.",
     )
 
 

@@ -206,7 +206,7 @@ class TestTopicReportIntegration:
             coupling_dataset=str(Path(__file__).parent / "data" / "bib_dataset.csv"),
         )
         live = report.live()
-        assert live.keys == ["topics", "actors", "bib_network"]
+        assert live.keys == ["topics", "actors", "bib_network", "paper_selection"]
         assert 'id="settings"' in live.page()
         out = live.update("bib_network", {"coupling.color_by": "community",
                                           "cocitation.backbone_k": 2})
@@ -215,6 +215,13 @@ class TestTopicReportIntegration:
         assert "fractional count" in out["html"]
         out = live.update("topics", {"n_repr_docs_per_topic": 1})
         assert "Representative documents (1 of" in out["html"]
+        out = live.update("paper_selection", {
+            "selection_by": "composite", "composite.local_weight": 0.0,
+            "composite.weights": [1, 1, 2], "budget": 12, "review.enabled": False})
+        assert "Paper reading list" in out["html"] and "three-axis score" in out["html"]
+        assert "budget: 12" in out["yaml"] and "local_weight: 0.0" in out["yaml"]
+        out = live.update("bib_network", {"citation.main_path": False})
+        assert "main_path: false" in out["yaml"]
         assert "color_by: community" in out["yaml"] and "top_n: 3" in out["yaml"]
         # Live: nothing is written.
         assert list(tmp_path.iterdir()) == []

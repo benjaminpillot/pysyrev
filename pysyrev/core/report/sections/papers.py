@@ -17,7 +17,8 @@ from pysyrev.core.report.sections.common import _topic_label, _wo_outliers
 
 def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                       weights=None, relevance_mode="blend",
-                      drop_current_year=True, current_year=None, ranking=None):
+                      drop_current_year=True, current_year=None, ranking=None,
+                      local_citations=None, local_weight=0.0):
     """Three-axis ranking of papers within their BERTopic topic, keyed by
     document id.
 
@@ -27,7 +28,9 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
     is measured on the whole coupling network, relevance on citations (per year
     and raw), and representativeness is the typicality to the topic: the
     c-TF-IDF similarity of *ranking* (:func:`rank_topic_documents`), or a
-    TF-IDF cosine to the topic's centroid without it. Only the papers of the
+    TF-IDF cosine to the topic's centroid without it. *local_citations* maps a
+    document id to the corpus documents citing it; *local_weight* is their share
+    of the relevance (``0`` = global citations alone). Only the papers of the
     coupling network are scored. The ``aggregate``, ``weights``,
     ``relevance_mode``, ``drop_current_year`` and ``current_year`` knobs are
     forwarded to :func:`pysyrev.core.paper_ranking.top_papers_3axis`. Empty
@@ -68,6 +71,7 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
             records.append({
                 "publication_year": (None if pd.isna(year) else int(_num(year))),
                 "cited_by_count": _num(row.get("cited_by")),
+                "local_citations": float((local_citations or {}).get(nid, 0)),
                 "_text": str(row.get(text_col) or ""),
             })
             labels.append(int(_num(row.get("Topic"), -1)))  # -1: outlier, not ranked
@@ -83,6 +87,8 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                            current_year=current_year, relevance_mode=relevance_mode,
                            drop_current_year=drop_current_year, aggregate=aggregate,
                            typicality=(typicality if typical is not None else None),
+                           local_key=("local_citations" if local_citations else None),
+                           local_weight=local_weight,
                            text_of=lambda r: r.get("_text", ""))
     detail = {}
     for rows in top.values():
@@ -93,6 +99,8 @@ def _composite_scores(coupling_result, bertopic_results, *, aggregate="mean",
                 "relevance": r["relevance"],
                 "representativeness": r["representativeness"],
                 "relevance_dropped": r["relevance_dropped"],
+                "relevance_global": r["relevance_global"],
+                "relevance_local": r["relevance_local"],
             }
     return detail
 
@@ -240,11 +248,12 @@ def _allocate_reading_budget(sizes, budget, min_per_topic, max_per_topic=None,
 def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
                                    sel_cfg, export_to, section_n,
                                    coupling_result=None, cocitation_result=None,
-                                   ranking=None):
+                                   ranking=None, local_citations=None):
     """Section — paper reading list (synthetic table + annex export).
 
     *ranking* is :func:`rank_topic_documents`' output, the typicality axis of
-    the three-axis score.
+    the three-axis score. *local_citations* maps a document id to the number of
+    corpus documents citing it, shown beside its global citations.
     """
     REQUIRED = {"year", "cited_by", "document_type", "title", "doi", "Topic"}
     if not REQUIRED.issubset(bertopic_results.columns):
@@ -279,6 +288,8 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
             drop_current_year=comp.drop_current_year,
             current_year=comp.current_year,
             ranking=ranking,
+            local_citations=local_citations,
+            local_weight=comp.local_weight,
         )
         _degree_map = {nid: d["score"] for nid, d in _composite_detail.items()}
         selection_label = "Most relevant (3-axis)"
@@ -388,6 +399,8 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
         det = _composite_detail
         for col, key in [("composite_score", "score"), ("centrality", "centrality"),
                          ("relevance", "relevance"), ("representativeness", "representativeness"),
+                         ("relevance_global", "relevance_global"),
+                         ("relevance_local", "relevance_local"),
                          ("_reldrop", "relevance_dropped")]:
             full_df[col] = full_df[id_col].map(lambda i: (det.get(i) or {}).get(key))
 
@@ -438,6 +451,13 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
         except Exception:
             return "-"
 
+    # Local citations: how many corpus documents cite the paper.
+    has_local = bool(local_citations) and id_col is not None
+    if has_local:
+        full_df["local_citations"] = full_df[id_col].map(local_citations)
+        if fronts_export is not None:
+            fronts_export["local_citations"] = fronts_export[id_col].map(local_citations)
+
     if is_composite:
         headers    = ["Topic", "Label", "Title", "Year", "Cit.",
                       "Score", "Cent.", "Rel.", "Typ.", "DOI", "Selection"]
@@ -445,6 +465,11 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
     else:
         headers    = ["Topic", "Label", "Title", "Type", "Year", "Cit.", "DOI", "Selection"]
         col_widths = [1.0, 2.5, 5.5, 1.5, 1.0, 1.0, 2.5, 2.0]  # 17 cm
+    cit_at = headers.index("Cit.") + 1
+    if has_local:
+        headers.insert(cit_at, "Loc.")
+        col_widths.insert(cit_at, 0.8)
+        col_widths[2] -= 0.8                         # the title gives the room
 
     table_rows = []
     for _, row in full_df.iterrows():
@@ -465,6 +490,8 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
                 _fmt_cit(row.get("cited_by")), _fmt_doi(row.get("doi")),
                 str(row.get("_selection", "-")),
             ]
+        if has_local:
+            cells.insert(cit_at, _fmt_cit(row.get("local_citations")))
         table_rows.append(cells)
 
     # Export annex
@@ -491,7 +518,10 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
 
     from pysyrev.core.report.sections.guides import paper_selection_guide
     blocks = [
-        paper_selection_guide(sel_cfg, composite_used=is_composite),
+        paper_selection_guide(
+            sel_cfg, composite_used=is_composite,
+            local_used=(is_composite and bool(local_citations)
+                        and sel_cfg.composite.local_weight > 0)),
         {
             "type":       "table",
             "title":      f"Paper reading list — {len(full_df)} papers selected",
@@ -509,9 +539,16 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
         front_rows = []
         ordered = fronts_export.sort_values(
             ["Topic", "composite_score"], ascending=[True, False])
+        front_headers = ["Topic", "Label", "Title", "Year", "Cit.",
+                         "Score", "Cent.", "Typ.", "DOI"]
+        front_widths = [1.0, 2.4, 5.2, 0.9, 0.9, 1.1, 1.1, 1.1, 2.8]
+        if has_local:
+            front_headers.insert(5, "Loc.")
+            front_widths.insert(5, 0.8)
+            front_widths[2] -= 0.8
         for _, row in ordered.iterrows():
             tid = int(row["Topic"])
-            front_rows.append([
+            cells = [
                 str(tid), _topic_label(tid, topic_labels),
                 str(row.get("title", "-"))[:100],
                 _fmt_year(row.get("year")), _fmt_cit(row.get("cited_by")),
@@ -519,15 +556,17 @@ def _build_paper_selection_section(bertopic_results, topic_info, topic_labels,
                 _fmt_axis(row.get("centrality")),
                 _fmt_axis(row.get("representativeness")),
                 _fmt_doi(row.get("doi")),
-            ])
+            ]
+            if has_local:
+                cells.insert(5, _fmt_cit(row.get("local_citations")))
+            front_rows.append(cells)
         if front_rows:
             blocks.append({
                 "type":       "table",
                 "title":      f"Research fronts — current-year papers ({len(front_rows)})",
-                "headers":    ["Topic", "Label", "Title", "Year", "Cit.",
-                               "Score", "Cent.", "Typ.", "DOI"],
+                "headers":    front_headers,
                 "rows":       front_rows,
-                "col_widths": [1.0, 2.4, 5.2, 0.9, 0.9, 1.1, 1.1, 1.1, 2.8],
+                "col_widths": front_widths,
             })
             blocks.append({"type": "paragraph", "text": (
                 "Research fronts are the current (incomplete) year's papers, ranked on "

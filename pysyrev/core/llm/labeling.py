@@ -183,11 +183,18 @@ async def _label_all(items, config, *, tag: str, default_system_prompt: str,
 
     tasks = [label_one(item_id, payload) for item_id, payload in items]
     labels = _LabelSet()
-    async for coro in tqdm(asyncio.as_completed(tasks), total=len(tasks),
-                           desc=f"[{tag}] {desc}", unit=unit):
-        item_id, label = await coro
-        if label:                       # an empty answer is a missing label
-            labels[item_id] = label
+    try:
+        async for coro in tqdm(asyncio.as_completed(tasks), total=len(tasks),
+                               desc=f"[{tag}] {desc}", unit=unit):
+            item_id, label = await coro
+            if label:                       # an empty answer is a missing label
+                labels[item_id] = label
+    finally:
+        # Each labelling runs in its own asyncio.run: close the client in this
+        # loop, not when the garbage collector finds it after the loop is gone.
+        close = getattr(provider_client, "aclose", None)
+        if close is not None:
+            await close()
 
     labels.complete = len(labels) == len(tasks)
     if not labels.complete:

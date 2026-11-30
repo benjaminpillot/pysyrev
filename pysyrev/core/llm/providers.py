@@ -52,6 +52,14 @@ class _BaseProvider:
         """
         raise NotImplementedError
 
+    async def aclose(self) -> None:
+        """Release the provider's HTTP client.
+
+        Await it inside the event loop that made the calls: an async client
+        left to the garbage collector schedules its own closing on a loop
+        ``asyncio.run`` has already closed ("Event loop is closed").
+        """
+
     # -- deferred batch execution (optional capability) -------------------
     #
     # Some vendors take a pile of requests, answer them within a day, and
@@ -164,6 +172,9 @@ class _AnthropicProvider(_BaseProvider):
         if timeout is not None:
             kwargs["timeout"] = timeout
         self._client = anthropic.AsyncAnthropic(**kwargs)
+
+    async def aclose(self) -> None:
+        await self._client.close()
 
     def build_payload(self, messages, model_id, model_args, response_schema) -> dict:
         """Assemble the Messages API request body.
@@ -317,6 +328,9 @@ class _OpenAIProvider(_BaseProvider):
         if timeout is not None:
             kwargs["timeout"] = timeout
         self._client = openai.AsyncOpenAI(**kwargs)
+
+    async def aclose(self) -> None:
+        await self._client.close()
 
     async def call(self, messages, model_id, model_args, response_schema):
         kwargs = dict(model_args)

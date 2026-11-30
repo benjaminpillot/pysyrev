@@ -476,7 +476,7 @@ topic_model:
 #   #   topics:
 #   #     n_repr_docs_per_topic: 5   # representative documents listed per topic, most typical first
 #   #                                # (c-TF-IDF similarity to the topic, as BERTopic measures it; no upper bound)
-#   #   bib_network:                # coupling + co-citation + connectivity panels
+#   #   bib_network:                # coupling + co-citation + citation + connectivity panels
 #   #     coupling:                 # document × document (Salton + Leiden, coloured by topic)
 #   #       resolution_range: [0.4, 1.2]  # sweep Leiden resolutions and keep the best-modularity partition (default: [0.4, 1.2])
 #   #       resolution_step: 0.1    # step of the sweep (default: 0.1)
@@ -505,6 +505,13 @@ topic_model:
 #   #         email: you@example.com      # polite pool (optional, recommended)
 #   #         cache: cache/reference_metadata.csv  # persists across runs (default: none)
 #   #         include_abstracts: false    # richer TF-IDF terms, much larger payload/cache (default: false)
+#   #     citation:                 # corpus document → corpus document: historiograph + topic flows
+#   #       top_n: 50               # most locally cited documents drawn in the historiograph (default: 50)
+#   #       n_labels: 15            # of which the most cited are named on the graph (default: 15)
+#   #       main_path: true         # main path panel: the citation chains most of the field's
+#   #                               # lineage runs through (search path counts) (default: true)
+#   #       key_routes: 5           # heaviest citations whose best chain joins the global main
+#   #                               # path; 0 = global main path alone (default: 5)
 #   #     connectivity:             # observed/expected coupling between groups (topic AND community panels)
 #   #       min_support: 10         # observations needed before a group's internal ratio is reported (default: 10)
 #   #       # by / scale: deprecated and ignored — kept only so older configs still load
@@ -577,6 +584,8 @@ topic_model:
 #   #       aggregate: mean          # mean | gmean | chebyshev
 #   #       weights: [1, 1, 1]       # (centrality, representativeness, relevance); omit for equal
 #   #       relevance_mode: blend    # blend (cit/yr + raw citations) | cpy (cit/yr alone)
+#   #       local_weight: 0.5        # share of relevance from local citations (by corpus documents),
+#   #                                # read like the global ones; 0 = global citations alone (default: 0.5)
 #   #       drop_current_year: true  # drop the incomplete current year from the cit/yr denominator
 #   #       current_year:            # reference year; blank = latest year in the corpus
 #   #       split_current_year: false  # true = current-year "research fronts" (2-axis) in a separate table, kept out of the historical 3-axis list
