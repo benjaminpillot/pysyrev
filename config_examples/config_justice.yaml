@@ -457,6 +457,25 @@ topic_report:
 #     temporal:
 #       variants: [trajectory, absolute, normalized, weighted]
 #       smoothing_window: 3   # years of the centred rolling mean beside the per-year curves (1 = raw only)
+#     # Sleeping beauties (Ke et al. 2015): references and corpus documents
+#     # ignored for years, then suddenly cited. Rendered only once
+#     # `citation_history` is declared — one OpenAlex request per work, cached.
+#     sleeping_beauties:
+#       min_ref_freq: 5          # references cited by at least this many corpus documents are scored
+#       min_age: 10              # years since publication before a work can be flagged
+#       min_sleep_years: 5       # least years from publication to awakening
+#       max_sleep_mean: 3.0      # most citations per year while asleep
+#       min_peak_citations: 10   # least citations in the peak year
+#       min_beauty: 10.0         # least beauty coefficient B
+#       top_n: 15                # rows per table
+#       n_curves: 6              # citation curves drawn per population
+#       export_annex: true       # every scored work → sleeping_beauties.csv
+#       citation_history:
+#         provider: openalex
+#         api_key: ${OPENALEX_API_KEY}
+#         email: ${OPENALEX_EMAIL}     # polite pool (optional)
+#         cache: cache/citation_histories.json
+#         max_age_days: 90             # refetch older histories (null = never)
 #     topic_characteristics:
 #       n_top_cited_per_topic: 5   # N most-cited papers per topic used for citation impact
 #       n_top_cited_global: 50     # N most-cited papers globally used for topic distribution

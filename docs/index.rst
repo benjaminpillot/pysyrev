@@ -31,6 +31,10 @@ Features
 - **Bibliographic network panels** — coupling and co-citation networks (Salton
   similarity + Leiden communities, readable backbone layout) cross-coloured by
   BERTopic topic, plus an inter-topic connectivity matrix
+- **Sleeping beauties** — works the field ignored for years, then
+  rediscovered: the references the corpus cites most and the corpus documents,
+  scored with the beauty coefficient of Ke et al. (PNAS 2015) on their whole
+  citation history (OpenAlex)
 - **Reading-list selection** — rank the most relevant papers per topic by
   citations, network centrality, or a three-axis composite
 - **PDF and HTML report** — the same declarative report rendered as a
@@ -67,7 +71,8 @@ Pipeline stages
      - ``topic-report``
      - Generate the report (PDF and HTML) from the selected topic model run, including the
        bibliographic coupling, co-citation and topic-connectivity network
-       panels (recomputed from the reviewed corpus' references)
+       panels (recomputed from the reviewed corpus' references), the actors
+       section and, with an OpenAlex key, the sleeping beauties section
 
 All sections are optional — only the stages declared in the config file are
 executed. Each stage auto-detects the most recent output of the previous one

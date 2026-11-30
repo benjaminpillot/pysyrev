@@ -1532,6 +1532,104 @@ not here.
          ``trajectory`` curves.  ``1`` disables the smoothing and keeps the raw
          counts alone.
 
+   ``sections.sleeping_beauties``
+
+      Sleeping beauties: works that went almost uncited for years, then were
+      suddenly cited a lot.  Two populations are scored — the references cited
+      by at least ``min_ref_freq`` corpus documents (the intellectual base) and
+      the corpus documents — with the beauty coefficient *B* of Ke et al.
+      (PNAS, 2015) on each work's global citations per year.  A work is
+      flagged when every threshold below holds.  The section is rendered only
+      once ``citation_history`` is declared.  Every scored work is exported to
+      ``sleeping_beauties.csv``.
+
+      ``sleeping_beauties.citation_history``
+         :Type: mapping
+         :Default: ``null`` (section skipped)
+
+         Where the citation histories come from.  OpenAlex is queried once per
+         work (citing works grouped by year), so set a ``cache``.
+
+         ``citation_history.provider``
+            :Type: ``str``
+            :Default: ``openalex``
+
+         ``citation_history.api_key`` / ``citation_history.email``
+            :Type: ``str``
+            :Default: ``null``
+
+            ``api_key`` is required — typically ``${OPENALEX_API_KEY}``.
+            Anonymous requests share a small daily budget per IP address,
+            which a few hundred works exhaust.
+
+         ``citation_history.cache``
+            :Type: ``str``
+            :Default: ``null``
+
+            JSON cache path, reused across runs.  Use an absolute path.
+
+         ``citation_history.max_age_days``
+            :Type: ``int``
+            :Default: ``90``
+
+            A cached history older than this is fetched again (citations keep
+            coming in).  ``null`` keeps cached histories forever.
+
+      ``sleeping_beauties.min_ref_freq``
+         :Type: ``int``
+         :Default: ``5``
+
+         References cited by at least this many corpus documents are scored.
+         Lowering it adds one OpenAlex request per extra reference.
+
+      ``sleeping_beauties.min_age``
+         :Type: ``int``
+         :Default: ``10``
+
+         Years from publication to the last complete year before a work can
+         be flagged.
+
+      ``sleeping_beauties.min_sleep_years``
+         :Type: ``int``
+         :Default: ``5``
+
+         Least years from publication to awakening.
+
+      ``sleeping_beauties.max_sleep_mean``
+         :Type: ``float``
+         :Default: ``3.0``
+
+         Most citations per year while asleep (van Raan's "depth of sleep").
+         *B* alone rewards any curve that bends upward, and the growth of the
+         literature bends the curve of almost every old, steadily cited work;
+         this keeps only the works that were truly ignored.  van Raan's own
+         bound is 2, set on the Web of Science; OpenAlex indexes more citing
+         sources.  Raise it a lot to disable the check.
+
+      ``sleeping_beauties.min_peak_citations``
+         :Type: ``int``
+         :Default: ``10``
+
+         Least citations in the peak year: a surge from 0 to 3 citations is
+         noise, not an awakening.
+
+      ``sleeping_beauties.min_beauty``
+         :Type: ``float``
+         :Default: ``10.0``
+
+         Least beauty coefficient *B*.
+
+      ``sleeping_beauties.top_n`` / ``sleeping_beauties.n_curves``
+         :Type: ``int``
+         :Default: ``15`` / ``6``
+
+         Sleeping beauties listed per table, and citation curves drawn per
+         population (``0`` = none).
+
+      ``sleeping_beauties.export_annex``
+         :Type: ``bool``
+         :Default: ``true``
+
    ``sections.topic_characteristics``
 
       ``topic_characteristics.n_top_cited_per_topic``

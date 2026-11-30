@@ -533,6 +533,25 @@ topic_model:
 #   #   temporal:
 #   #     variants: [trajectory, absolute, normalized, weighted]
 #   #     smoothing_window: 3       # years of the centred rolling mean beside the per-year curves (1 = raw only)
+#   #   sleeping_beauties:          # works ignored for years, then suddenly cited (Ke et al. 2015
+#   #                               # beauty coefficient), among the references the corpus cites
+#   #                               # most and the corpus documents. Rendered only once
+#   #                               # `citation_history` is declared.
+#   #     min_ref_freq: 5           # references cited by at least this many corpus documents are scored (default: 5)
+#   #     min_age: 10               # years since publication before a work can be flagged (default: 10)
+#   #     min_sleep_years: 5        # least years from publication to awakening (default: 5)
+#   #     max_sleep_mean: 3.0       # most citations per year while asleep (default: 3.0)
+#   #     min_peak_citations: 10    # least citations in the peak year (default: 10)
+#   #     min_beauty: 10.0          # least beauty coefficient B (default: 10.0)
+#   #     top_n: 15                 # rows per table (default: 15)
+#   #     n_curves: 6               # citation curves drawn per population (default: 6)
+#   #     export_annex: true        # every scored work → sleeping_beauties.csv (default: true)
+#   #     citation_history:         # global citations per year — one OpenAlex request per work
+#   #       provider: openalex      # openalex (default; the only backend today)
+#   #       api_key: ${OPENALEX_API_KEY}  # required: the anonymous daily budget runs out fast
+#   #       email: you@example.com        # polite pool (optional, recommended)
+#   #       cache: cache/citation_histories.json  # persists across runs (default: none)
+#   #       max_age_days: 90        # refetch histories older than this (null = never; default: 90)
 #   #   topic_characteristics:
 #   #     n_top_cited_per_topic: 5   # N most-cited papers per topic used for citation impact
 #   #     n_top_cited_global: 50     # N most-cited papers globally used for topic distribution

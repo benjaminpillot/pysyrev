@@ -24,6 +24,7 @@
 - **LLM-based title/abstract screening** — multi-reviewer workflows with majority or mean voting, powered by any provider supported by LiteLLM (Anthropic, OpenAI, Ollama, LiteLLM proxy…) or by [Albert](https://albert.api.etalab.gouv.fr), the French State's sovereign gateway (`provider: albert`, key in `ALBERT_API_KEY`) — useful when the corpus may not leave French public infrastructure
 - **Bibliographic network panels** — bibliographic coupling and co-citation networks (Salton similarity + Leiden communities, readable backbone layout) cross-coloured by BERTopic topic, plus an inter-topic connectivity matrix (mean coupling between topics), all rendered in the report; the raw counts behind each link (shared references, co-citing documents) are in the edge hover of the interactive HTML
 - **Actors: who drives the literature** — every record's authors, institutions and countries, read from whatever its source knows (OpenAlex authorships, WoS addresses and unified organisations, Scopus/PubMed addresses) and unified on shared identifiers (ORCID for people, ROR for institutions, ISO codes for countries); the report ranks the most involved actors (full and fractional counting, citations, active years) and draws their collaboration networks
+- **Sleeping beauties** — find the works the field ignored for years, then rediscovered: the references the corpus cites most and the corpus documents are scored with the beauty coefficient of Ke et al. (PNAS 2015) on their whole citation history (OpenAlex, cached), duplicate OpenAlex records merged; the report lists them with their citation curves, their awakening year and when the corpus first cited them
 - **Topic modelling** — BERTopic-based clustering with UMAP + HDBSCAN grid search, ranked by coherence scores
 - **Reading-list selection** — rank the most relevant papers per topic by citations, network centrality, or a three-axis composite (coupling centrality + citation impact + thematic representativeness)
 - **PDF report generation** — declarative, theme-aware PDF engine built on ReportLab
@@ -42,7 +43,7 @@
 | Bibliography | `bib` | Fetch, clean, filter, deduplicate, and optionally resolve references; record each paper's authors, institutions and countries (`actors` column) |
 | LLM review | `review` | Screen documents against inclusion/exclusion criteria with one or more LLM reviewers |
 | Topic modelling | `topic-model` | Cluster documents into topics using BERTopic; rank configurations by coherence |
-| Report | `topic-report` | Generate a PDF report from the selected topic model run, including the bibliographic coupling, co-citation and topic-connectivity network panels (recomputed from the reviewed corpus' references) and the actors section (top countries, institutions, authors and their collaboration networks) |
+| Report | `topic-report` | Generate a PDF report from the selected topic model run, including the bibliographic coupling, co-citation and topic-connectivity network panels (recomputed from the reviewed corpus' references), the actors section (top countries, institutions, authors and their collaboration networks) and, with an OpenAlex key, the sleeping beauties section |
 
 All sections are optional — only the stages declared in the config file are executed. Each stage auto-detects the most recent output of the previous one when run standalone.
 
@@ -190,6 +191,40 @@ collab.plot()
 ```
 
 A corpus exported before the column existed has no actors section: re-run its `bib` stage.
+
+### Sleeping beauties
+
+A *sleeping beauty* is a work that went almost uncited for years, then was suddenly cited a lot — an idea the field rediscovered. The report scores two populations: the references cited by at least `min_ref_freq` corpus documents (the field's intellectual base) and the corpus documents themselves.
+
+Each work's citations per year, over its whole life, come from OpenAlex (one request per work, cached). The **beauty coefficient B** (Ke et al., PNAS 2015) measures how far that curve sags below the straight line from publication to peak; the **awakening** is the year where it lies farthest from that line. B alone rewards any upward-bending curve — the growth of the literature bends nearly every old, steadily cited work's — so a work is flagged only when it is old enough, slept long and deeply enough (few citations a year), and drew a real peak. OpenAlex's duplicate records of a classic are merged and their citations added. The section is skipped until `citation_history` is declared:
+
+```yaml
+topic_report:
+  sections:
+    sleeping_beauties:
+      min_ref_freq: 5          # references cited by at least 5 corpus documents are scored
+      max_sleep_mean: 3.0      # most citations per year while asleep
+      citation_history:
+        api_key: ${OPENALEX_API_KEY}
+        cache: cache/citation_histories.json
+```
+
+The thresholds can be tuned in the live report without a new request. Review corpora are mostly recent, so the sleepers usually show up among the references rather than the corpus documents. The building blocks work on their own:
+
+```python
+from pysyrev.core.api.openalex_client import OpenAlexClient
+from pysyrev.core.sleeping_beauty import (beauty_coefficient, fetch_citation_history_openalex,
+                                          sleeping_beauties)
+
+client = OpenAlexClient(api_key="...")
+
+beauty_coefficient([0, 0, 1, 0, 0, 2, 15, 40])          # Beauty(beauty=70.7..., awakening=5, peak=7)
+works = fetch_citation_history_openalex(["W2020543838"], client, cache_path="histories.json")
+sleeping_beauties({k: w.counts for k, w in works.items()},
+                  {k: w.year for k, w in works.items()})  # one row per work, best sleepers first
+```
+
+The implementation is pysyrev's own: pyscisci's version fails on pandas 3 and, patched, turns citation-free years into one citation and starts the series at the first citation rather than at publication.
 
 ---
 

@@ -1103,6 +1103,73 @@ class TemporalSectionConfig(ConfigField):
 
 
 @dataclass
+class CitationHistoryConfig(ConfigField):
+    """Where the sleeping-beauties section reads each work's global citations
+    per year (``…sleeping_beauties.citation_history``); its presence enables
+    the section.
+
+    ``provider`` is ``openalex``, the only backend today: one request per work
+    (``cites:`` grouped by citing year), so give the block a ``cache`` — a JSON
+    file reused across runs, an entry being fetched again once older than
+    ``max_age_days`` (a citation history keeps growing; ``null`` = never).
+    Like ``cocitation.metadata``, the report carries its own credentials.
+    """
+    provider:     str = 'openalex'
+    api_key:      Union[None, str] = None   # typically `${OPENALEX_API_KEY}`
+    email:        Union[None, str] = None   # polite pool
+    cache:        Union[None, str] = None
+    max_age_days: Union[None, int] = 90
+
+    CONDITIONAL = ("`api_key:` once the block is declared",)
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.provider != 'openalex':
+            raise ValueError(
+                f"sleeping_beauties.citation_history.provider must be 'openalex', "
+                f"got {self.provider!r}")
+        if not self.api_key:
+            raise ValueError(
+                "sleeping_beauties.citation_history needs an `api_key:`")
+        if self.max_age_days is not None and self.max_age_days < 0:
+            raise ValueError(
+                "sleeping_beauties.citation_history.max_age_days must be >= 0")
+
+
+@dataclass
+class SleepingBeautiesSectionConfig(ConfigField):
+    """Sleeping beauties: works that went uncited for years, then took off.
+
+    Scored with the beauty coefficient of Ke et al. (2015) on each work's
+    global citations per year, for the references the corpus cites most (its
+    intellectual base) and for the corpus documents. A work is flagged when
+    every threshold holds. Rendered once ``citation_history`` is declared.
+    """
+    min_ref_freq:       int   = 5      # references cited by at least this many corpus documents are scored
+    min_age:            int   = 10     # years since publication before a work can be flagged
+    min_sleep_years:    int   = 5      # least years from publication to awakening
+    min_peak_citations: int   = 10     # least citations in the peak year
+    max_sleep_mean:     float = 3.0    # most citations per year while asleep (van Raan's depth of sleep, loosened for OpenAlex)
+    min_beauty:         float = 10.0   # least beauty coefficient B — below it, a bent curve rather than a sleep
+    top_n:              int   = 15     # rows per table
+    n_curves:           int   = 6      # citation curves drawn per population
+    export_annex:       bool  = True   # write every scored work to sleeping_beauties.csv
+    citation_history:   Union[None, CitationHistoryConfig] = None
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.citation_history = _build(
+            CitationHistoryConfig, self.citation_history, 'citation_history')
+        for name in ("min_ref_freq", "min_age", "top_n"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"sleeping_beauties.{name} must be >= 1")
+        for name in ("min_sleep_years", "min_peak_citations", "n_curves",
+                     "max_sleep_mean", "min_beauty"):
+            if getattr(self, name) < 0:
+                raise ValueError(f"sleeping_beauties.{name} must be >= 0")
+
+
+@dataclass
 class TopicCharacteristicsConfig(ConfigField):
     n_top_cited_per_topic: int = 5
     n_top_cited_global:    int = 50
@@ -1227,6 +1294,7 @@ class ReportSectionsConfig(ConfigField):
     bib_network:           BibNetworkSectionConfig   = None
     actors:                ActorsSectionConfig       = None
     temporal:              TemporalSectionConfig     = None
+    sleeping_beauties:     SleepingBeautiesSectionConfig = None
     topic_characteristics: TopicCharacteristicsConfig = None
     topic_similarity:      TopicSimilarityConfig     = None
     paper_selection:       PaperSelectionConfig      = None
@@ -1238,6 +1306,8 @@ class ReportSectionsConfig(ConfigField):
         self.bib_network = _with_defaults(BibNetworkSectionConfig, self.bib_network, 'bib_network')
         self.actors      = _with_defaults(ActorsSectionConfig, self.actors, 'actors')
         self.temporal   = _with_defaults(TemporalSectionConfig, self.temporal, 'temporal')
+        self.sleeping_beauties = _with_defaults(
+            SleepingBeautiesSectionConfig, self.sleeping_beauties, 'sleeping_beauties')
         self.topic_characteristics = _with_defaults(
             TopicCharacteristicsConfig, self.topic_characteristics, 'topic_characteristics')
         self.topic_similarity = _with_defaults(

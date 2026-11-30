@@ -182,6 +182,13 @@ defaults, in the :doc:`configuration reference <configuration>`.
    * -
      - ``connectivity.min_support``
      - Observations needed before an internal ratio is reported
+   * - ``sleeping_beauties``
+     - ``min_age``, ``min_sleep_years``, ``max_sleep_mean``,
+       ``min_peak_citations``, ``min_beauty``
+     - Thresholds a work must meet to be flagged
+   * -
+     - ``top_n``, ``n_curves``
+     - Rows per table, citation curves drawn
 
 Settings that change *what is computed* — the Leiden resolution sweep, the
 minimum community size, the nodes kept in a collaboration network, the
@@ -211,6 +218,10 @@ Things to know
   of one of its settings. Give that block a ``cache`` file: only the
   references missing from it are then fetched, and a rebuild makes no request
   at all once the cache is complete.
+- **Sleeping beauties.** The citation histories are fetched once, at
+  start-up; changing a threshold re-scores the works already fetched,
+  without a request. ``min_ref_freq`` is not in the panel: it decides which
+  references are fetched.
 
 
 From Python

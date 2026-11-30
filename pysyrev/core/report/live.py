@@ -87,6 +87,26 @@ CONTROLS: Dict[str, List[dict]] = {
              "step": 0.05, "hint": "1 hides the edges under the nodes"},
         ]},
     ],
+    "sleeping_beauties": [
+        {"title": "Detection thresholds", "controls": [
+            {"path": "min_age", "kind": "int", "min": 1, "max": 200,
+             "hint": "years since publication before a work can be flagged"},
+            {"path": "min_sleep_years", "kind": "int", "min": 0, "max": 200,
+             "hint": "least years from publication to awakening"},
+            {"path": "max_sleep_mean", "kind": "float", "min": 0, "max": 100000,
+             "step": 0.5, "hint": "most citations per year while asleep"},
+            {"path": "min_peak_citations", "kind": "int", "min": 0, "max": 100000,
+             "hint": "least citations in the peak year"},
+            {"path": "min_beauty", "kind": "float", "min": 0, "max": 100000,
+             "step": 1, "hint": "least beauty coefficient B"},
+        ]},
+        {"title": "Display", "controls": [
+            {"path": "top_n", "kind": "int", "min": 1, "max": 500,
+             "hint": "sleeping beauties listed per table"},
+            {"path": "n_curves", "kind": "int", "min": 0, "max": 30,
+             "hint": "citation curves drawn per population"},
+        ]},
+    ],
     "bib_network": [
         {"title": "Bibliographic coupling", "controls": _edge_controls("coupling")},
         {"title": "Co-citation", "controls": _edge_controls("cocitation")},
