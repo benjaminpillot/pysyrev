@@ -93,18 +93,20 @@ def _build_labeler_messages(keywords: str, repr_docs: list, system_prompt: str) 
     ]
 
 
-async def _labeler_call(tag: str, what: str, messages: list,
-                        provider_client: _BaseProvider, model_id: str,
-                        model_args: dict, semaphore: asyncio.Semaphore,
-                        limiter: Optional[_RateLimiter],
-                        max_retries: int) -> str:
-    """One labelling call, with the review path's rate-limit recovery.
+async def _structured_call(tag: str, what: str, messages: list,
+                           provider_client: _BaseProvider, model_id: str,
+                           model_args: dict, semaphore: asyncio.Semaphore,
+                           limiter: Optional[_RateLimiter], max_retries: int,
+                           schema=None):
+    """One structured call (answer shaped by the pydantic *schema*), with the
+    review path's rate-limit recovery; returns the provider's parsed answer.
 
-    Shared by both labellers because a 429 needs the same answer wherever it is
-    met: an immediate retry against a gateway that is refusing requests is not a
-    recovery, it is a second refusal, and it used to burn both attempts and lose
-    the label. So a rate limit waits — holding back the other labelling calls
-    through the shared limiter — instead of consuming an attempt.
+    Shared by every short LLM errand because a 429 needs the same answer
+    wherever it is met: an immediate retry against a gateway that is refusing
+    requests is not a recovery, it is a second refusal, and it used to burn
+    both attempts and lose the answer. So a rate limit waits — holding back
+    the other calls through the shared limiter — instead of consuming an
+    attempt.
     """
     last_exc = None
     attempt = waits = 0
@@ -116,10 +118,9 @@ async def _labeler_call(tag: str, what: str, messages: list,
                 if limiter is not None:
                     await limiter.acquire()
                 raw, _ = await provider_client.call(
-                    messages, model_id, model_args, _TopicLabel,
+                    messages, model_id, model_args, schema or _TopicLabel,
                 )
-            label = raw.get("label", "") if isinstance(raw, dict) else str(raw)
-            return label.strip()
+            return raw
         except Exception as exc:
             last_exc = exc
 
@@ -140,6 +141,18 @@ async def _labeler_call(tag: str, what: str, messages: list,
         f"[{tag}] {what} failed after {max_retries} retries: {last_exc}"
     )
 
+
+async def _labeler_call(tag: str, what: str, messages: list,
+                        provider_client: _BaseProvider, model_id: str,
+                        model_args: dict, semaphore: asyncio.Semaphore,
+                        limiter: Optional[_RateLimiter],
+                        max_retries: int) -> str:
+    """One labelling call: a :func:`_structured_call` for a ``label``."""
+    raw = await _structured_call(tag, what, messages, provider_client, model_id,
+                                 model_args, semaphore, limiter, max_retries,
+                                 _TopicLabel)
+    label = raw.get("label", "") if isinstance(raw, dict) else str(raw)
+    return label.strip()
 
 
 async def _label_all(items, config, *, tag: str, default_system_prompt: str,

@@ -121,7 +121,8 @@ def build_report_data(run_dir: str,
                       coupling_dataset: str = None,
                       cluster_labeler_config=None,
                       rebuilders: dict = None,
-                      topic_vectorizer: dict = None) -> dict:
+                      topic_vectorizer: dict = None,
+                      review_criteria: str = None) -> dict:
     """Build the declarative report_data dict the report engines render.
 
     Every section carries a ``key`` — the name of its block under
@@ -136,6 +137,9 @@ def build_report_data(run_dir: str,
     *topic_vectorizer* gives the topic model's ``n_gram_range``,
     ``bm25_weighting`` and ``reduce_frequent_words``, so the representative
     documents are ranked as BERTopic ranked them (defaults: the config's).
+
+    *review_criteria*: the review stage's inclusion criteria, the field the
+    frontier papers' LLM judges against when the section sets no ``scope``.
     """
     meta = report_config.meta
     sec  = report_config.sections
@@ -359,6 +363,31 @@ def build_report_data(run_dir: str,
     if section is not None:
         _add("paper_selection", section, _papers)
         n += 1
+
+    # 6b. Frontier papers — publication metrics on the reviewed corpus and its
+    # references (OpenAlex), each candidate checked by the LLM. Collected once;
+    # a rebuild only redraws.
+    fp_cfg = sec.frontier_papers
+    if _doc_df is not None and fp_cfg.openalex is None:
+        print("[report] frontier papers section skipped: declare "
+              "`topic_report.sections.frontier_papers.openalex` to enable it.")
+    if (_doc_df is not None and fp_cfg.openalex is not None
+            and {"id", "references"}.issubset(_doc_df.columns)):
+        from pysyrev.core.report.sections.frontier_papers import (
+            _build_frontier_papers_section, collect_frontier_data)
+        _fp_data = _optional_section(
+            "frontier papers", collect_frontier_data, _doc_df, fp_cfg,
+            bertopic_results, topic_labels, cluster_labeler_config, run_dir,
+            review_criteria=review_criteria)
+        if _fp_data is not None:
+            def _frontier(cfg, export_to=None, n=n):
+                return _build_frontier_papers_section(_fp_data, cfg, topic_labels,
+                                                      export_to, n)
+
+            section = _optional_section("frontier papers", _frontier, fp_cfg, export_to)
+            if section is not None:
+                _add("frontier_papers", section, _frontier)
+                n += 1
 
     # 7. Technical appendix
     _add("overview", _build_overview_section(

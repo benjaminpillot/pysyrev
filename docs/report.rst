@@ -224,6 +224,9 @@ defaults, in the :doc:`configuration reference <configuration>`.
      - ``review.enabled``, ``review.detect``, ``review.max_reviews_per_topic``,
        ``review.recent_years``, ``review.max_recent_reviews``
      - The reviews added beside the ranking
+   * - ``frontier_papers``
+     - ``show_verdicts``
+     - LLM verdicts listed in the family tables
 
 Settings that change *what is computed* — the Leiden resolution sweep, the
 minimum community size, the nodes kept in a collaboration network — are not in
@@ -258,6 +261,9 @@ Things to know
   start-up; changing a threshold re-scores the works already fetched,
   without a request. ``min_ref_freq`` is not in the panel: it decides which
   references are fetched.
+- **Frontier papers.** The metrics and the LLM's verdicts are computed once,
+  at start-up (OpenAlex requests and LLM calls, all cached); the panel only
+  filters the verdicts shown.
 
 
 From Python

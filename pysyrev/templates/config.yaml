@@ -601,6 +601,29 @@ topic_model:
 #   #       max_recent_reviews: 2     # that cohort's own cap, newest first
 #   #     export_annex: true
 #   #     annex_format: csv         # csv | txt
+#   #   frontier_papers:            # original / disruptive / interdisciplinary papers pointed at by
+#   #                               # pySciSci's publication metrics, each checked by the `llm`
+#   #                               # against its abstract. Rendered only once `openalex` is declared.
+#   #     families: [original, disruptive, interdisciplinary_fields, interdisciplinary_topics]
+#   #     n_per_family: 10          # candidates per family — one LLM call each (default: 10)
+#   #     disruption_scope: global  # global (CD index over OpenAlex, 3 count requests per paper)
+#   #                               # | local (corpus citations only; mostly negative on a review)
+#   #     min_citations: 5          # citing papers before a disruption index is ranked (default: 5)
+#   #     min_refs: 5               # references of a known journal / field for Uzzi / diversity
+#   #     field_level: subfield     # OpenAlex level of the fields: topic | subfield | field | domain
+#   #     background: true          # widen Uzzi's null with OpenAlex articles around the corpus
+#   #     background_size: 400
+#   #     uzzi_samples: 10          # shuffled networks of Uzzi's null
+#   #     verify: true              # ask the LLM of the `llm` section (default: true)
+#   #     scope: energy services and decent living   # the review's subject, for the LLM
+#   #                               # (blank: review.inclusion_criteria are given instead)
+#   #     min_llm_tokens: 4000      # least output budget per answer (reasoning models need room)
+#   #     show_verdicts: [confirmed, partly, undetermined, refuted]   # listed in the family tables
+#   #     export_annex: true        # frontier_metrics.csv + frontier_candidates.csv
+#   #     openalex:
+#   #       api_key: ${OPENALEX_API_KEY}   # required
+#   #       email: you@example.com         # polite pool (optional)
+#   #       cache_dir:              # blank → <topic-model run>/frontier_papers/
 
 
 # =============================================================================

@@ -60,6 +60,7 @@ class TopicReport:
 
     coupling_dataset:   object           = None  # reviewed dataset (raw references) for the network panels
     topic_vectorizer:   object           = None  # n-grams / c-TF-IDF of the topic model, to rank representative docs
+    review_criteria:    Union[None, str] = None  # review.inclusion_criteria: the field the frontier papers' LLM judges against
 
     @classmethod
     def from_config(cls, config: Config) -> 'TopicReport':
@@ -85,6 +86,8 @@ class TopicReport:
                 bm25_weighting        = config.topic_model.ctfidf.bm25_weighting,
                 reduce_frequent_words = config.topic_model.ctfidf.reduce_frequent_words)
                                   if config.topic_model is not None else None),
+            review_criteria    = (config.review.inclusion_criteria
+                                  if config.review is not None else None),
         )
 
     # ---- internals --------------------------------------------------------
@@ -188,6 +191,7 @@ class TopicReport:
             cluster_labeler_config = self.labeler_config,
             rebuilders            = rebuilders,
             topic_vectorizer      = self.topic_vectorizer,
+            review_criteria       = self.review_criteria,
         )
 
     @property

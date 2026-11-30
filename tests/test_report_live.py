@@ -16,7 +16,8 @@ import pandas as pd
 import pytest
 
 from pysyrev.core.config import (ActorsSectionConfig, BibNetworkSectionConfig,
-                                 PaperSelectionConfig, SleepingBeautiesSectionConfig)
+                                 FrontierPapersSectionConfig, PaperSelectionConfig,
+                                 SleepingBeautiesSectionConfig)
 from pysyrev.core.report import live as live_mod
 from pysyrev.core.report.live import CONTROLS, LiveReport, _apply
 
@@ -49,7 +50,8 @@ class TestControls:
     @pytest.mark.parametrize("key, cls", [("actors", ActorsSectionConfig),
                                           ("bib_network", BibNetworkSectionConfig),
                                           ("sleeping_beauties", SleepingBeautiesSectionConfig),
-                                          ("paper_selection", PaperSelectionConfig)])
+                                          ("paper_selection", PaperSelectionConfig),
+                                          ("frontier_papers", FrontierPapersSectionConfig)])
     def test_every_control_addresses_a_real_field_with_a_valid_default(self, key, cls):
         cfg = cls()
         values = {c["path"]: live_mod._get(cfg, c["path"])

@@ -37,6 +37,9 @@ Features
   rediscovered: the references the corpus cites most and the corpus documents,
   scored with the beauty coefficient of Ke et al. (PNAS 2015) on their whole
   citation history (OpenAlex)
+- **Frontier papers** — original, disruptive and interdisciplinary papers
+  pointed at by pySciSci's publication metrics, each confirmed or refuted by
+  an LLM from its abstract
 - **Reading-list selection** — rank the most relevant papers per topic by
   citations, network centrality, or a three-axis composite
 - **PDF and HTML report** — the same declarative report rendered as a

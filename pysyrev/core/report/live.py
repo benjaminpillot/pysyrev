@@ -137,6 +137,13 @@ CONTROLS: Dict[str, List[dict]] = {
              "hint": "citation curves drawn per population"},
         ]},
     ],
+    "frontier_papers": [
+        {"title": "Candidates shown", "controls": [
+            {"path": "show_verdicts", "label": "Verdicts shown", "kind": "multi",
+             "options": ["confirmed", "partly", "undetermined", "refuted"],
+             "hint": "LLM verdicts listed in the family tables"},
+        ]},
+    ],
     "bib_network": [
         {"title": "Bibliographic coupling", "controls": _edge_controls("coupling")},
         {"title": "Co-citation", "controls": _edge_controls("cocitation")},
