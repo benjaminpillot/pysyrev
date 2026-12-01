@@ -1059,6 +1059,11 @@ configurations to ``best_results.csv``.
       ``specter2_base`` is pre-trained on scientific text and is the
       recommended default for academic literature reviews.
 
+      The document embeddings are kept in the run directory, under
+      ``embeddings/`` (``embeddings.npy`` + ``meta.json``: the model, the
+      document ids, the hash of the encoded texts) — see
+      :doc:`api/topic_model`.
+
    ``bertopic.n_gram_range``
       :Type: ``str``
       :Default: ``bigram``
