@@ -429,6 +429,11 @@ topic_report:
            email: ${OPENALEX_EMAIL}   # polite pool (optional, recommended)
            cache: cache/reference_metadata.csv  # persists across runs (default: none)
            include_abstracts: false    # richer TF-IDF terms, much larger payload/cache (default: false)
+       citation:                # corpus document → corpus document: historiograph + topic flows
+         top_n: 50              # most locally cited documents drawn in the historiograph
+         n_labels: 15           # of which the most cited are named on the graph
+         main_path: true        # main path panel: the citation chains most of the field's lineage runs through
+         key_routes: 5          # heaviest citations whose best chain joins the global main path; 0 = global alone
        connectivity:            # observed/expected coupling between groups (topic AND community panels)
          min_support: 10        # observations needed before a group's internal ratio is reported
      # Top countries / institutions / authors and their collaboration networks.
@@ -498,6 +503,7 @@ topic_report:
        composite:
          aggregate: chebyshev          # mean | gmean | chebyshev
          relevance_mode: cpy    # blend (cit/yr + raw citations) | cpy (cit/yr alone)
+         local_weight: 0.5      # share of relevance from local citations (by corpus documents); 0 = global alone
          split_current_year: true  # current-year "research fronts" (2-axis) shown in a separate table
          #   weights: [1, 1, 1]       # (centrality, representativeness, relevance); omit for equal
          #   drop_current_year: true  # drop the incomplete current year from the cit/yr denominator
